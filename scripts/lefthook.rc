@@ -1,0 +1,2 @@
+# Read by the git hooks: use the pinned lefthook, not one from the PATH.
+export LEFTHOOK_BIN="$(git rev-parse --show-toplevel)/scripts/lefthook.sh"

@@ -1,0 +1,10 @@
+line-length = 100
+target-version = "py312"
+
+[lint]
+select = ["E", "W", "F", "I", "ANN", "A", "ARG", "B", "C4", "C90", "DTZ", "N", "PERF", "PIE", "PL", "PT", "PTH", "RET", "RUF", "S", "SIM", "UP"]
+# ANN101 and ANN102 ask for hints on self and cls. ANN401 bans an explicit Any
+ignore = ["ANN101", "ANN102", "ANN401"]
+
+[lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004"]

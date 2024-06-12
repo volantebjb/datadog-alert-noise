@@ -1,0 +1,31 @@
+# Git hooks. These are the checks of this repo: do not skip them with
+# `git commit --no-verify` or `LEFTHOOK=0`.
+# ruff, mypy and pytest come from .venv. gitleaks and lefthook come from scripts/, which
+# download one pinned release and check its SHA-256.
+# Install the hooks with `bash scripts/lefthook.sh install`.
+rc: ./scripts/lefthook.rc
+
+pre-commit:
+  parallel: true
+  commands:
+    secrets:
+      run: bash scripts/gitleaks.sh protect --staged --redact --no-banner
+    ruff:
+      glob: "*.py"
+      run: bash scripts/venv.sh ruff check {staged_files}
+    format:
+      glob: "*.py"
+      run: bash scripts/venv.sh ruff format --check {staged_files}
+    # mypy and pytest check the whole repo: a break can come from a file that was not staged
+    mypy:
+      glob: "*.py"
+      run: bash scripts/venv.sh mypy
+    pytest:
+      glob: "*.{py,json}"
+      run: bash scripts/venv.sh pytest -q --no-header -p no:cacheprovider
+
+commit-msg:
+  commands:
+    # Conventional Commits: the first line looks like "feat: text"
+    message:
+      run: bash scripts/check-message.sh {1}
