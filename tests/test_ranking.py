@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+from noisy_monitor_report.models import AlertEvent, Monitor, MonitorStats, Transition
+from noisy_monitor_report.ranking import RankOptions, build_stats, rank
+
+T0 = datetime(2024, 5, 7, tzinfo=UTC)
+A, W, N, R, RE = (
+    Transition.ALERT,
+    Transition.WARN,
+    Transition.NO_DATA,
+    Transition.RECOVER,
+    Transition.RENOTIFY,
+)
+
+
+def ev(monitor_id: int, minutes: float, transition: Transition, group: str = "") -> AlertEvent:
+    return AlertEvent(monitor_id, T0 + timedelta(minutes=minutes), transition, group)
+
+
+def test_build_stats_counts_per_monitor_and_group() -> None:
+    monitors = [Monitor(1, "CPU", "metric alert", tags=("team:a",)), Monitor(2, "Quiet")]
+    events = [
+        ev(1, 0, A, "host:a"),
+        ev(1, 5, R, "host:a"),
+        ev(1, 1, A, "host:b"),
+        ev(1, 90, R, "host:b"),
+        ev(1, 100, W, "host:a"),
+        ev(1, 110, N, "host:c"),
+        ev(1, 120, RE, "host:c"),
+        AlertEvent(1, T0, Transition.OTHER),
+    ]
+    (cpu,) = build_stats(monitors, events)
+
+    assert (cpu.alerts, cpu.warnings, cpu.no_data, cpu.renotifies, cpu.recoveries) == (
+        2,
+        1,
+        1,
+        1,
+        2,
+    )
+    assert cpu.groups == {"host:a", "host:b", "host:c"}
+    assert cpu.notifications == 5
+    assert cpu.score == 5
+    assert cpu.first_seen == T0
+    assert cpu.last_seen == T0 + timedelta(minutes=120)
+    assert cpu.name == "CPU"
+    assert cpu.tags == ("team:a",)
+
+
+def test_unknown_monitor_takes_its_name_from_the_title() -> None:
+    events = [
+        AlertEvent(9, T0, A, "", "[P1] [Triggered on {host:a}] Old check"),
+        AlertEvent(8, T0, A, "", "[Triggered"),
+        AlertEvent(7, T0, A, "", ""),
+    ]
+    stats = {s.monitor_id: s for s in build_stats([], events)}
+    assert stats[9].name == "Old check"
+    assert stats[8].name == "[Triggered"
+    assert stats[7].name == "(deleted monitor)"
+
+
+def test_rank_orders_by_score_then_count_then_groups() -> None:
+    def s(monitor_id: int, alerts: int, groups: int = 0) -> MonitorStats:
+        out = MonitorStats(monitor_id, f"m{monitor_id}", alerts=alerts)
+        out.groups = {f"g{i}" for i in range(groups)}
+        return out
+
+    stats = [s(1, 5), s(2, 5), s(3, 5, groups=2), s(4, 9), s(5, 0)]
+    assert [x.monitor_id for x in rank(stats, RankOptions(top=0))] == [4, 3, 1, 2]
+    assert [x.monitor_id for x in rank(stats, RankOptions(top=2))] == [4, 3]
+    assert [x.monitor_id for x in rank(stats, RankOptions(top=0, min_notifications=6))] == [4]
