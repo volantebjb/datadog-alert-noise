@@ -51,6 +51,7 @@ class MonitorStats:
     no_data: int = 0
     recoveries: int = 0
     renotifies: int = 0
+    flaps: int = 0
     groups: set[str] = field(default_factory=set)
     first_seen: datetime | None = None
     last_seen: datetime | None = None
@@ -62,8 +63,8 @@ class MonitorStats:
 
     @property
     def score(self) -> int:
-        """Rank key."""
-        return self.notifications
+        """Rank key. A flap counts twice: it pages, then it recovers with no action taken."""
+        return self.notifications + self.flaps
 
 
 @dataclass(frozen=True)

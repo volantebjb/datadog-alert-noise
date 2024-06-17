@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from noisy_monitor_report.models import AlertEvent, Monitor, MonitorStats, Transition
-from noisy_monitor_report.ranking import RankOptions, build_stats, rank
+from noisy_monitor_report.ranking import RankOptions, build_stats, count_flaps, rank
 
 T0 = datetime(2024, 5, 7, tzinfo=UTC)
 A, W, N, R, RE = (
@@ -17,6 +17,25 @@ A, W, N, R, RE = (
 
 def ev(monitor_id: int, minutes: float, transition: Transition, group: str = "") -> AlertEvent:
     return AlertEvent(monitor_id, T0 + timedelta(minutes=minutes), transition, group)
+
+
+def test_count_flaps_counts_fast_recoveries_only() -> None:
+    events = [
+        ev(1, 0, A),
+        ev(1, 10, R),  # flap
+        ev(1, 60, A),
+        ev(1, 61, RE),
+        ev(1, 200, R),  # slow: not a flap
+        ev(1, 300, W),
+        ev(1, 310, A),
+        ev(1, 320, R),  # 20 min after the warning that opened it: flap
+        ev(1, 400, R),  # recovery with nothing open: ignored
+    ]
+    assert count_flaps(events, timedelta(minutes=30)) == 2
+
+
+def test_count_flaps_sorts_by_time() -> None:
+    assert count_flaps([ev(1, 5, R), ev(1, 0, A)], timedelta(minutes=30)) == 1
 
 
 def test_build_stats_counts_per_monitor_and_group() -> None:
@@ -40,9 +59,10 @@ def test_build_stats_counts_per_monitor_and_group() -> None:
         1,
         2,
     )
+    assert cpu.flaps == 1
     assert cpu.groups == {"host:a", "host:b", "host:c"}
     assert cpu.notifications == 5
-    assert cpu.score == 5
+    assert cpu.score == 6
     assert cpu.first_seen == T0
     assert cpu.last_seen == T0 + timedelta(minutes=120)
     assert cpu.name == "CPU"
@@ -62,12 +82,12 @@ def test_unknown_monitor_takes_its_name_from_the_title() -> None:
 
 
 def test_rank_orders_by_score_then_count_then_groups() -> None:
-    def s(monitor_id: int, alerts: int, groups: int = 0) -> MonitorStats:
-        out = MonitorStats(monitor_id, f"m{monitor_id}", alerts=alerts)
+    def s(monitor_id: int, alerts: int, flaps: int = 0, groups: int = 0) -> MonitorStats:
+        out = MonitorStats(monitor_id, f"m{monitor_id}", alerts=alerts, flaps=flaps)
         out.groups = {f"g{i}" for i in range(groups)}
         return out
 
-    stats = [s(1, 5), s(2, 5), s(3, 5, groups=2), s(4, 9), s(5, 0)]
+    stats = [s(1, 5), s(2, 4, flaps=1), s(3, 5, groups=2), s(4, 9), s(5, 0)]
     assert [x.monitor_id for x in rank(stats, RankOptions(top=0))] == [4, 3, 1, 2]
     assert [x.monitor_id for x in rank(stats, RankOptions(top=2))] == [4, 3]
     assert [x.monitor_id for x in rank(stats, RankOptions(top=0, min_notifications=6))] == [4]
