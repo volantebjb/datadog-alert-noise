@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from noisy_monitor_report.models import AlertEvent, Monitor, MonitorStats, Transition
-from noisy_monitor_report.ranking import RankOptions, build_stats, count_flaps, rank
+from noisy_monitor_report.ranking import RankOptions, build_stats, count_flaps, hints, rank
 
 T0 = datetime(2024, 5, 7, tzinfo=UTC)
 A, W, N, R, RE = (
@@ -79,6 +79,7 @@ def test_unknown_monitor_takes_its_name_from_the_title() -> None:
     assert stats[9].name == "Old check"
     assert stats[8].name == "[Triggered"
     assert stats[7].name == "(deleted monitor)"
+    assert stats[9].hints[0].startswith("The monitor does not exist")
 
 
 def test_rank_orders_by_score_then_count_then_groups() -> None:
@@ -91,3 +92,37 @@ def test_rank_orders_by_score_then_count_then_groups() -> None:
     assert [x.monitor_id for x in rank(stats, RankOptions(top=0))] == [4, 3, 1, 2]
     assert [x.monitor_id for x in rank(stats, RankOptions(top=2))] == [4, 3]
     assert [x.monitor_id for x in rank(stats, RankOptions(top=0, min_notifications=6))] == [4]
+
+
+def _hints(
+    alerts: int = 0, warnings: int = 0, no_data: int = 0, renotifies: int = 0, flaps: int = 0
+) -> list[str]:
+    stats = MonitorStats(
+        1,
+        "m",
+        alerts=alerts,
+        warnings=warnings,
+        no_data=no_data,
+        renotifies=renotifies,
+        flaps=flaps,
+    )
+    return hints(stats, deleted=False, flap_window=timedelta(minutes=30))
+
+
+def test_hint_rules() -> None:
+    assert "Flaps: 4 alerts recovered within 30 min" in _hints(alerts=6, flaps=4)[0]
+    assert _hints(alerts=1, no_data=3)[0].startswith("Mostly no-data")
+    assert _hints(alerts=1, warnings=3)[0].startswith("Mostly warnings")
+    assert _hints(alerts=2, renotifies=1)[0].startswith("Re-notifies")
+    assert _hints(alerts=9)[0].startswith("High alert count")
+    assert _hints(alerts=2)[0].startswith("Few alerts")
+    assert _hints() == []
+
+
+def test_hint_for_many_groups() -> None:
+    stats = MonitorStats(1, "m", alerts=12)
+    stats.groups = {f"host:{i}" for i in range(12)}
+    out = hints(stats, deleted=False, flap_window=timedelta(minutes=30))
+    assert out == [
+        "Alerts on 12 groups. Check the group-by; the threshold may fit some groups only.",
+    ]

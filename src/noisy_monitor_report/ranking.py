@@ -15,6 +15,16 @@ from noisy_monitor_report.models import (
     Transition,
 )
 
+# Where each hint starts to apply. Shares are of the notifications of one monitor
+MIN_FLAPS = 3
+FLAP_SHARE = 0.3
+NO_DATA_SHARE = 0.5
+WARNING_SHARE = 0.5
+RENOTIFY_SHARE = 0.3
+MANY_GROUPS = 10
+# A monitor with no noise pattern still gets a "look at the threshold" hint from this count up
+HIGH_VOLUME = 5
+
 
 @dataclass(frozen=True)
 class RankOptions:
@@ -54,6 +64,8 @@ def build_stats(
     for (monitor_id, _group), group_events in by_group.items():
         stats[monitor_id].flaps += count_flaps(group_events, opts.flap_window)
 
+    for s in stats.values():
+        s.hints = hints(s, deleted=s.monitor_id not in known, flap_window=opts.flap_window)
     return list(stats.values())
 
 
@@ -99,6 +111,44 @@ def count_flaps(events: Iterable[AlertEvent], window: timedelta) -> int:
                 flaps += 1
             opened_at = None
     return flaps
+
+
+def hints(s: MonitorStats, *, deleted: bool, flap_window: timedelta) -> list[str]:
+    """Plain rules that point at the most likely fix. Ordered by how sure the rule is."""
+    out: list[str] = []
+    total = s.notifications
+    minutes = int(flap_window.total_seconds() // 60)
+    if deleted:
+        out.append("The monitor does not exist any more. Nothing to tune.")
+    if total and s.flaps >= MIN_FLAPS and s.flaps / total >= FLAP_SHARE:
+        out.append(
+            f"Flaps: {s.flaps} alerts recovered within {minutes} min. Add a recovery threshold, "
+            "a longer evaluation window or an evaluation delay."
+        )
+    if total and s.no_data / total >= NO_DATA_SHARE:
+        out.append(
+            "Mostly no-data alerts. Check that the data arrives, add an evaluation delay, "
+            "or turn off the no-data notification."
+        )
+    if total and s.warnings / total >= WARNING_SHARE:
+        out.append(
+            "Mostly warnings. The warning threshold is too close to normal: raise or drop it."
+        )
+    if total and s.renotifies / total >= RENOTIFY_SHARE:
+        out.append(
+            "Re-notifies a lot: the alert stays open. Fix the cause or use a longer "
+            "re-notify interval."
+        )
+    if len(s.groups) >= MANY_GROUPS:
+        out.append(
+            f"Alerts on {len(s.groups)} groups. Check the group-by; the threshold may fit "
+            "some groups only."
+        )
+    if not out and total >= HIGH_VOLUME:
+        out.append("High alert count. Compare the threshold with the metric over the window.")
+    elif not out and total:
+        out.append("Few alerts and no noise pattern. No change needed now.")
+    return out
 
 
 def _name_from_title(title: str) -> str:

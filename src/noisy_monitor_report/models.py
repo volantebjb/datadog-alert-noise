@@ -55,6 +55,7 @@ class MonitorStats:
     groups: set[str] = field(default_factory=set)
     first_seen: datetime | None = None
     last_seen: datetime | None = None
+    hints: list[str] = field(default_factory=list)
 
     @property
     def notifications(self) -> int:
