@@ -1,0 +1,28 @@
+[
+  {
+    "id": 1001,
+    "name": "CPU above 90% on web hosts",
+    "type": "metric alert",
+    "query": "avg(last_5m):avg:system.cpu.user{role:web} by {host} > 90",
+    "message": "CPU is high. @slack-alerts",
+    "tags": ["team:web", "env:prod"],
+    "priority": 3,
+    "options": {"thresholds": {"critical": 90.0}, "notify_no_data": false},
+    "overall_state": "OK",
+    "created": "2023-07-30T10:00:00.000000+00:00",
+    "modified": "2024-04-19T10:00:00.000000+00:00",
+    "multi": true
+  },
+  {
+    "id": 1002,
+    "name": "Disk used above 85%",
+    "type": "metric alert",
+    "query": "avg(last_15m):avg:system.disk.in_use{*} by {host,device} > 0.85",
+    "message": "Disk is filling up.",
+    "tags": [],
+    "priority": null,
+    "options": {},
+    "overall_state": "Alert",
+    "multi": true
+  }
+]

@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Rank the noisiest Datadog monitors of the week from alert events and Slack threads."
 readme = "README.md"
 requires-python = ">=3.12.3"
-dependencies = []
+dependencies = [
+    "datadog-api-client==2.25.0",
+]
 
 [build-system]
 requires = ["hatchling==1.24.2"]
