@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from datadog_api_client import ApiClient, Configuration
-from datadog_api_client.exceptions import ApiException
+from datadog_api_client.exceptions import ApiAttributeError, ApiException
 from datadog_api_client.v1.api.monitors_api import MonitorsApi
 from datadog_api_client.v2.api.events_api import EventsApi
 from datadog_api_client.v2.model.events_list_request import EventsListRequest
@@ -158,6 +158,11 @@ class DatadogSource:
         )
         try:
             yield from _alerts(self._events_api.search_events_with_pagination(body=body))
+        except ApiAttributeError as e:
+            # When the last page is exactly full, the client asks for the next cursor, and the
+            # response has none. Every event was already returned, so this is the normal end.
+            if "after" not in str(e):
+                raise
         except ApiException as e:
             raise SourceError(f"Datadog events API: {e.status} {e.reason}") from e
 

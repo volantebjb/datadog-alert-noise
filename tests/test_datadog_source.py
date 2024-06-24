@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 from datadog_api_client import ApiClient
-from datadog_api_client.exceptions import ApiException
+from datadog_api_client.exceptions import ApiAttributeError, ApiException
 from noisy_monitor_report import datadog_source
 from noisy_monitor_report.datadog_source import (
     DatadogSource,
@@ -146,6 +146,16 @@ def test_api_errors_become_source_errors(
     with pytest.raises(SourceError, match="monitors API: 403 Forbidden"):
         source.monitors()
     with pytest.raises(SourceError, match="events API: 403 Forbidden"):
+        list(source.alert_events(window, "source:alert"))
+
+
+def test_other_attribute_errors_are_not_hidden(window: Window) -> None:
+    class BrokenEvents:
+        def search_events_with_pagination(self, **_kwargs: Any) -> Any:
+            raise ApiAttributeError("EventResponse has no attribute 'data'", None)
+
+    source = DatadogSource(monitors_api=Any, events_api=BrokenEvents())  # type: ignore[arg-type]
+    with pytest.raises(ApiAttributeError, match="'data'"):
         list(source.alert_events(window, "source:alert"))
 
 
