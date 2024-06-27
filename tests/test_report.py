@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from datetime import UTC, datetime
+
+from noisy_monitor_report.models import MonitorStats, Window
+from noisy_monitor_report.report import Report, to_json, to_markdown
+
+
+def make_report(window: Window, ranked: list[MonitorStats]) -> Report:
+    return Report(
+        window=window,
+        generated_at=datetime(2024, 5, 13, 9, 30, tzinfo=UTC),
+        site="datadoghq.eu",
+        ranked=ranked,
+        monitors_total=10,
+        monitors_alerting=3,
+        notifications_total=sum(s.notifications for s in ranked) + 4,
+    )
+
+
+def noisy() -> list[MonitorStats]:
+    a = MonitorStats(
+        1001,
+        "CPU | web <prod> & co",
+        "metric alert",
+        ("team:web",),
+        alerts=6,
+        recoveries=6,
+        flaps=4,
+        first_seen=datetime(2024, 5, 7, tzinfo=UTC),
+        last_seen=datetime(2024, 5, 8, tzinfo=UTC),
+    )
+    a.groups = {"host:b", "host:a"}
+    a.hints = ["Flaps a lot."]
+    b = MonitorStats(1002, "Disk", alerts=1)
+    return [a, b]
+
+
+def test_markdown_table_and_hints(window: Window) -> None:
+    md = to_markdown(make_report(window, noisy()))
+
+    assert md.startswith("# Noisy Datadog monitors\n")
+    assert "Window: 2024-05-06 00:00 UTC to 2024-05-13 00:00 UTC (7 days)." in md
+    assert "- The 2 monitors below sent 64% of them." in md
+    assert (
+        "| 1 | [CPU \\| web <prod> & co](https://app.datadoghq.eu/monitors/1001) | 10 | 6 | 0 | 0 "
+        "| 0 | 6 | 4 | 2 |"
+    ) in md
+    assert "| 2 | [Disk](https://app.datadoghq.eu/monitors/1002) | 1 | 1 |" in md
+    assert md.rstrip().endswith("on the same group.")
+    assert "   - Flaps a lot." in md
+    assert (
+        "| 2 | [Disk](https://app.datadoghq.eu/monitors/1002) | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |"
+        in md
+    )
+
+
+def test_markdown_when_nothing_alerted(window: Window) -> None:
+    report = make_report(window, [])
+    report = replace(report, notifications_total=0)
+    md = to_markdown(report)
+    assert md.endswith("No monitor notified in this window.\n")
+    assert report.top_share == 0.0
+
+
+def test_json_report(window: Window) -> None:
+    data = json.loads(to_json(make_report(window, noisy())))
+
+    assert data["schema_version"] == 1
+    assert data["site"] == "datadoghq.eu"
+    assert data["window"] == {
+        "start": "2024-05-06T00:00:00+00:00",
+        "end": "2024-05-13T00:00:00+00:00",
+    }
+    assert data["summary"] == {
+        "monitors_total": 10,
+        "monitors_alerting": 3,
+        "notifications_total": 11,
+        "listed": 2,
+    }
+    first = data["monitors"][0]
+    assert first["groups"] == ["host:a", "host:b"]
+    assert first["url"] == "https://app.datadoghq.eu/monitors/1001"
+    assert first["score"] == 10
+    assert first["first_seen"] == "2024-05-07T00:00:00+00:00"
+    assert data["monitors"][1]["last_seen"] is None
