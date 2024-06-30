@@ -8,6 +8,9 @@ dependencies = [
     "datadog-api-client==2.25.0",
 ]
 
+[project.scripts]
+noisy-monitor-report = "noisy_monitor_report.cli:main"
+
 [build-system]
 requires = ["hatchling==1.24.2"]
 build-backend = "hatchling.build"
