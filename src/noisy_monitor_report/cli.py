@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from noisy_monitor_report import __version__
+from noisy_monitor_report import __version__, demo
 from noisy_monitor_report.config import ConfigError, Settings
 from noisy_monitor_report.errors import SourceError
 from noisy_monitor_report.models import AlertEvent, Monitor, Window
@@ -64,6 +64,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         help="files to write (default all)",
     )
     p.add_argument("--stdout", action="store_true", help="also print the Markdown report")
+    p.add_argument("--demo", action="store_true", help="use made-up data; needs no keys")
     p.add_argument("-v", "--verbose", action="store_true")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = p.parse_args(argv)
@@ -83,7 +84,7 @@ def _parse_time(value: str) -> datetime:
 
 
 def live_sources(settings: Settings, args: argparse.Namespace) -> Sources:
-    # Imported here so --help works without building the API clients
+    # Imported here so --demo and --help work without building the API clients
     from noisy_monitor_report.datadog_source import DatadogSource, make_api_client
 
     api_key, app_key = settings.require_datadog()
@@ -92,6 +93,13 @@ def live_sources(settings: Settings, args: argparse.Namespace) -> Sources:
     return Sources(
         monitors=lambda: dd.monitors(),
         events=lambda w: list(dd.alert_events(w, args.event_query)),
+    )
+
+
+def demo_sources(_settings: Settings, _args: argparse.Namespace) -> Sources:
+    return Sources(
+        monitors=lambda: list(demo.MONITORS),
+        events=demo.events,
     )
 
 
@@ -152,7 +160,8 @@ def run(
     )
     try:
         if sources is None:
-            sources = live_sources(settings, args)
+            make = demo_sources if args.demo else live_sources
+            sources = make(settings, args)
         report = build_report(sources, window, options, settings.dd_site, now)
     except ConfigError as e:
         print(f"error: {e}", file=sys.stderr)

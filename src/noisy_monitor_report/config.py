@@ -35,5 +35,5 @@ class Settings:
         if not self.dd_api_key or not self.dd_app_key:
             names = (("DD_API_KEY", self.dd_api_key), ("DD_APP_KEY", self.dd_app_key))
             missing = [name for name, value in names if not value]
-            raise ConfigError(f"Set {' and '.join(missing)}.")
+            raise ConfigError(f"Set {' and '.join(missing)} (or run with --demo).")
         return self.dd_api_key, self.dd_app_key

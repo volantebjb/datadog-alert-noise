@@ -27,6 +27,18 @@ def settings(**env: str) -> Settings:
 LIVE = settings(DD_API_KEY="test-api", DD_APP_KEY="test-app")
 
 
+def test_demo_writes_markdown_and_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(["--demo", *END, "--out-dir", str(tmp_path)], settings(), now=NOW)
+
+    assert code == 0
+    md = (tmp_path / "noisy-monitors-2024-05-13.md").read_text(encoding="utf-8")
+    data = json.loads((tmp_path / "noisy-monitors-2024-05-13.json").read_text(encoding="utf-8"))
+    assert "| 1 | [CPU above 90% on web hosts]" in md
+    assert data["monitors"][0]["monitor_id"] == 1001
+    assert data["window"]["start"] == "2024-05-06T00:00:00+00:00"
+    assert "wrote" in capsys.readouterr().out
+
+
 def test_missing_keys_exit_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert run(["--out-dir", str(tmp_path)], settings(), now=NOW) == 2
     assert "Set DD_API_KEY and DD_APP_KEY" in capsys.readouterr().err
