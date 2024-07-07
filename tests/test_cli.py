@@ -91,7 +91,7 @@ def test_end_without_zone_is_utc() -> None:
 
 
 def _args(**kw: Any) -> argparse.Namespace:
-    base = {"event_query": "source:alert"}
+    base = {"monitor_tags": None, "event_query": "source:alert"}
     return argparse.Namespace(**{**base, **kw})
 
 
@@ -100,17 +100,18 @@ def test_live_sources_wire_datadog_and_slack(
     fake_datadog: tuple[ApiClient, FakeRest],
     window: Window,
 ) -> None:
-    client, _rest = fake_datadog
+    client, rest = fake_datadog
     monkeypatch.setattr(datadog_source, "make_api_client", lambda *_a: client)
     env = settings(
         DD_API_KEY="a",
         DD_APP_KEY="b",
     )
 
-    sources = live_sources(env, _args())
+    sources = live_sources(env, _args(monitor_tags="team:web"))
 
     assert [m.id for m in sources.monitors()] == [1001, 1002]
     assert len(sources.events(window)) == 2  # page 1 is not full, so no second call
+    assert rest.calls[0]["query"]["monitor_tags"] == "team:web"
 
 
 def test_settings_defaults_and_blank_values() -> None:

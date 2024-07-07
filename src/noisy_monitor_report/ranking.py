@@ -33,6 +33,9 @@ class RankOptions:
     top: int = 20
     # A monitor with fewer notifications than this is not listed
     min_notifications: int = 1
+    # Drop events of monitors that are not in the monitor list. Set when the list is filtered
+    # by tag: then a missing monitor is filtered out, not deleted.
+    known_only: bool = False
 
 
 def build_stats(
@@ -57,6 +60,8 @@ def build_stats(
 
     by_group: dict[tuple[int, str], list[AlertEvent]] = defaultdict(list)
     for event in events:
+        if opts.known_only and event.monitor_id not in known:
+            continue
         s = stats_for(event.monitor_id, event.title)
         _count(s, event)
         by_group[(event.monitor_id, event.group)].append(event)

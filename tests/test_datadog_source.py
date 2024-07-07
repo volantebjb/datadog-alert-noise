@@ -76,7 +76,7 @@ def test_event_to_alert_skips_events_it_cannot_use(event: dict[str, Any]) -> Non
 
 def test_monitors_from_recorded_response(fake_datadog: tuple[ApiClient, FakeRest]) -> None:
     client, rest = fake_datadog
-    monitors = DatadogSource.from_client(client).monitors()
+    monitors = DatadogSource.from_client(client).monitors(monitor_tags="team:web")
 
     assert monitors == [
         Monitor(
@@ -95,6 +95,7 @@ def test_monitors_from_recorded_response(fake_datadog: tuple[ApiClient, FakeRest
         ),
     ]
     assert rest.calls[0]["method"] == "GET"
+    assert rest.calls[0]["query"]["monitor_tags"] == "team:web"
     assert rest.calls[0]["query"]["page_size"] == 1000
 
 

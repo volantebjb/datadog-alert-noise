@@ -136,8 +136,10 @@ class DatadogSource:
     def from_client(cls, client: ApiClient) -> DatadogSource:
         return cls(MonitorsApi(client), EventsApi(client))
 
-    def monitors(self) -> list[Monitor]:
+    def monitors(self, monitor_tags: str | None = None) -> list[Monitor]:
         kwargs: dict[str, Any] = {"page_size": MONITORS_PAGE_SIZE}
+        if monitor_tags:
+            kwargs["monitor_tags"] = monitor_tags
         try:
             return [
                 monitor_from_api(m)

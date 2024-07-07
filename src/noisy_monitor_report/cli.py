@@ -51,6 +51,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         default=30,
         help="a recovery this soon after its alert is a flap (default 30)",
     )
+    p.add_argument("--monitor-tags", help="only monitors with these tags, for example team:web")
     p.add_argument(
         "--event-query",
         default=DEFAULT_EVENT_QUERY,
@@ -91,7 +92,7 @@ def live_sources(settings: Settings, args: argparse.Namespace) -> Sources:
     client = make_api_client(api_key, app_key, settings.dd_site)
     dd = DatadogSource.from_client(client)
     return Sources(
-        monitors=lambda: dd.monitors(),
+        monitors=lambda: dd.monitors(args.monitor_tags),
         events=lambda w: list(dd.alert_events(w, args.event_query)),
     )
 
@@ -157,6 +158,7 @@ def run(
         flap_window=timedelta(minutes=args.flap_minutes),
         top=args.top,
         min_notifications=args.min_notifications,
+        known_only=bool(args.monitor_tags),
     )
     try:
         if sources is None:

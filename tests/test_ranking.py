@@ -82,6 +82,12 @@ def test_unknown_monitor_takes_its_name_from_the_title() -> None:
     assert stats[9].hints[0].startswith("The monitor does not exist")
 
 
+def test_known_only_drops_monitors_outside_the_list() -> None:
+    events = [ev(1, 0, A), ev(2, 0, A)]
+    stats = build_stats([Monitor(1, "Listed")], events, RankOptions(known_only=True))
+    assert [(s.monitor_id, s.alerts) for s in stats] == [(1, 1)]
+
+
 def test_rank_orders_by_score_then_count_then_groups() -> None:
     def s(monitor_id: int, alerts: int, flaps: int = 0, groups: int = 0) -> MonitorStats:
         out = MonitorStats(monitor_id, f"m{monitor_id}", alerts=alerts, flaps=flaps)
