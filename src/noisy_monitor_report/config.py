@@ -16,6 +16,9 @@ class Settings:
     dd_api_key: str | None
     dd_app_key: str | None
     dd_site: str
+    slack_token: str | None
+    slack_alert_channel: str | None
+    slack_alert_bot_id: str | None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -29,6 +32,9 @@ class Settings:
             dd_api_key=get("DD_API_KEY"),
             dd_app_key=get("DD_APP_KEY"),
             dd_site=get("DD_SITE") or "datadoghq.com",
+            slack_token=get("SLACK_BOT_TOKEN"),
+            slack_alert_channel=get("SLACK_ALERT_CHANNEL"),
+            slack_alert_bot_id=get("SLACK_ALERT_BOT_ID"),
         )
 
     def require_datadog(self) -> tuple[str, str]:
@@ -37,3 +43,12 @@ class Settings:
             missing = [name for name, value in names if not value]
             raise ConfigError(f"Set {' and '.join(missing)} (or run with --demo).")
         return self.dd_api_key, self.dd_app_key
+
+    @property
+    def reads_slack(self) -> bool:
+        return bool(self.slack_alert_channel)
+
+    def require_slack_read(self) -> tuple[str, str]:
+        if not self.slack_token or not self.slack_alert_channel:
+            raise ConfigError("SLACK_ALERT_CHANNEL needs SLACK_BOT_TOKEN too.")
+        return self.slack_token, self.slack_alert_channel

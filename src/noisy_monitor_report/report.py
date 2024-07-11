@@ -21,6 +21,7 @@ class Report:
     monitors_total: int
     monitors_alerting: int
     notifications_total: int
+    slack_used: bool
 
     def monitor_url(self, monitor_id: int) -> str:
         return f"https://app.{self.site}/monitors/{monitor_id}"
@@ -59,15 +60,21 @@ def to_markdown(report: Report) -> str:
         lines.append("No monitor notified in this window.")
         return "\n".join(lines) + "\n"
 
+    slack_head = " Slack no reply |" if report.slack_used else ""
+    slack_rule = "---:|" if report.slack_used else ""
     lines += [
-        "| # | Monitor | Score | Alert | Warn | No data | Re-notify | Recover | Flaps | Groups |",
-        "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        f"| # | Monitor | Score | Alert | Warn | No data | Re-notify | Recover | Flaps | Groups |"
+        f"{slack_head}",
+        f"|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|{slack_rule}",
     ]
     for i, s in enumerate(report.ranked, start=1):
         name = f"[{_cell(s.name)}]({report.monitor_url(s.monitor_id)})"
+        slack = ""
+        if report.slack_used:
+            slack = f" {s.slack_unanswered}/{s.slack_messages} |" if s.slack_messages else " - |"
         lines.append(
             f"| {i} | {name} | {s.score} | {s.alerts} | {s.warnings} | {s.no_data} | "
-            f"{s.renotifies} | {s.recoveries} | {s.flaps} | {len(s.groups)} |"
+            f"{s.renotifies} | {s.recoveries} | {s.flaps} | {len(s.groups)} |{slack}"
         )
 
     lines += ["", "## What to look at", ""]
@@ -101,6 +108,8 @@ def stats_to_dict(s: MonitorStats, report: Report) -> dict[str, Any]:
         "groups": sorted(s.groups),
         "first_seen": s.first_seen.isoformat() if s.first_seen else None,
         "last_seen": s.last_seen.isoformat() if s.last_seen else None,
+        "slack_messages": s.slack_messages,
+        "slack_unanswered": s.slack_unanswered,
         "hints": list(s.hints),
     }
 

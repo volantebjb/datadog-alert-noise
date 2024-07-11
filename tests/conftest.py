@@ -1,4 +1,4 @@
-"""Fakes for the Datadog HTTP layer. No test opens a network connection."""
+"""Fakes for the Datadog HTTP layer and the Slack client. No test opens a network connection."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from datadog_api_client import ApiClient, Configuration
 from noisy_monitor_report.models import Window
+from slack_sdk.errors import SlackApiError
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -92,3 +93,33 @@ def fake_datadog() -> tuple[ApiClient, FakeRest]:
     client = ApiClient(configuration)
     client.rest_client = rest
     return client, rest
+
+
+class FakeSlack:
+    """The two read methods of slack_sdk.WebClient, with canned pages."""
+
+    def __init__(
+        self,
+        history_pages: list[dict[str, Any]] | None = None,
+        replies: dict[str, dict[str, Any]] | None = None,
+        error: str | None = None,
+    ) -> None:
+        self.history_pages = history_pages or [load("slack_history.json")]
+        self.replies = replies or {"1715050800.000100": load("slack_replies.json")}
+        self.error = error
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def _fail_if_asked(self) -> None:
+        if self.error:
+            raise SlackApiError("failed", {"ok": False, "error": self.error})
+
+    def conversations_history(self, **kwargs: Any) -> dict[str, Any]:
+        self.calls.append(("conversations_history", kwargs))
+        self._fail_if_asked()
+        index = int(kwargs.get("cursor") or 0)
+        return self.history_pages[index]
+
+    def conversations_replies(self, **kwargs: Any) -> dict[str, Any]:
+        self.calls.append(("conversations_replies", kwargs))
+        self._fail_if_asked()
+        return self.replies[kwargs["ts"]]

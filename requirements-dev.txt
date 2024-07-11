@@ -30,6 +30,8 @@ ruff==0.4.7
     # via datadog-noisy-monitor-report (pyproject.toml)
 six==1.16.0
     # via python-dateutil
+slack-sdk==3.27.2
+    # via datadog-noisy-monitor-report (pyproject.toml)
 typing-extensions==4.12.1
     # via
     #   datadog-api-client

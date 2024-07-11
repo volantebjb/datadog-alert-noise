@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from noisy_monitor_report.models import AlertEvent, Monitor, Transition, Window
+from noisy_monitor_report.models import AlertEvent, Monitor, SlackAlert, Transition, Window
 
 MONITORS = [
     Monitor(1001, "CPU above 90% on web hosts", "metric alert", tags=("team:web",)),
@@ -90,3 +90,11 @@ def events(window: Window) -> list[AlertEvent]:
         *_real_incident(window),
         *_deleted_monitor(window),
     ]
+
+
+def slack_alerts(window: Window) -> list[SlackAlert]:
+    """The flapping monitor gets no reply; the real incident gets a thread."""
+    out = [SlackAlert(1001, f"{window.start.timestamp() + i:.6f}", 0) for i in range(21)]
+    out += [SlackAlert(1003, f"{window.start.timestamp() + 100 + i:.6f}", i % 2) for i in range(18)]
+    out.append(SlackAlert(1005, f"{window.start.timestamp() + 500:.6f}", 7))
+    return out

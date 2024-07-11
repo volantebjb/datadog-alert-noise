@@ -1,0 +1,45 @@
+{
+  "ok": true,
+  "messages": [
+    {
+      "type": "message",
+      "subtype": "bot_message",
+      "bot_id": "B0DATADOG",
+      "ts": "1715050800.000100",
+      "text": "",
+      "reply_count": 2,
+      "attachments": [
+        {
+          "title": "Triggered: [Triggered on {host:web-1}] CPU above 90% on web hosts",
+          "title_link": "https://app.datadoghq.com/monitors/1001?group=host%3Aweb-1",
+          "text": "CPU is high."
+        }
+      ]
+    },
+    {
+      "type": "message",
+      "user": "U0PERSON1",
+      "ts": "1715051000.000200",
+      "text": "deploying now, ignore the CPU noise"
+    },
+    {
+      "type": "message",
+      "subtype": "bot_message",
+      "bot_id": "B0DATADOG",
+      "ts": "1715166000.000300",
+      "text": "",
+      "blocks": [
+        {"type": "section", "text": {"type": "mrkdwn", "text": "<https://app.datadoghq.com/monitors/1002|[Warn] Disk used above 85%>"}}
+      ]
+    },
+    {
+      "type": "message",
+      "subtype": "bot_message",
+      "bot_id": "B0OTHERBOT",
+      "ts": "1715167000.000400",
+      "text": "Other tool: see https://app.datadoghq.com/monitors/1002"
+    }
+  ],
+  "has_more": false,
+  "response_metadata": {"next_cursor": ""}
+}

@@ -12,6 +12,7 @@ from noisy_monitor_report.models import (
     AlertEvent,
     Monitor,
     MonitorStats,
+    SlackAlert,
     Transition,
 )
 
@@ -22,6 +23,8 @@ NO_DATA_SHARE = 0.5
 WARNING_SHARE = 0.5
 RENOTIFY_SHARE = 0.3
 MANY_GROUPS = 10
+MIN_SLACK_ALERTS = 3
+UNANSWERED_SHARE = 0.8
 # A monitor with no noise pattern still gets a "look at the threshold" hint from this count up
 HIGH_VOLUME = 5
 
@@ -41,6 +44,7 @@ class RankOptions:
 def build_stats(
     monitors: Iterable[Monitor],
     events: Iterable[AlertEvent],
+    slack_alerts: Iterable[SlackAlert] = (),
     options: RankOptions | None = None,
 ) -> list[MonitorStats]:
     opts = options or RankOptions()
@@ -68,6 +72,14 @@ def build_stats(
 
     for (monitor_id, _group), group_events in by_group.items():
         stats[monitor_id].flaps += count_flaps(group_events, opts.flap_window)
+
+    for alert in slack_alerts:
+        if opts.known_only and alert.monitor_id not in known:
+            continue
+        s = stats_for(alert.monitor_id)
+        s.slack_messages += 1
+        if alert.human_replies == 0:
+            s.slack_unanswered += 1
 
     for s in stats.values():
         s.hints = hints(s, deleted=s.monitor_id not in known, flap_window=opts.flap_window)
@@ -148,6 +160,12 @@ def hints(s: MonitorStats, *, deleted: bool, flap_window: timedelta) -> list[str
         out.append(
             f"Alerts on {len(s.groups)} groups. Check the group-by; the threshold may fit "
             "some groups only."
+        )
+    ratio = s.unanswered_ratio
+    if ratio is not None and s.slack_messages >= MIN_SLACK_ALERTS and ratio >= UNANSWERED_SHARE:
+        out.append(
+            f"No one replied to {s.slack_unanswered} of {s.slack_messages} Slack alerts. "
+            "Lower the priority, change who gets it, or delete it."
         )
     if not out and total >= HIGH_VOLUME:
         out.append("High alert count. Compare the threshold with the metric over the window.")

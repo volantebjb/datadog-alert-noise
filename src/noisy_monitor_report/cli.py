@@ -1,4 +1,4 @@
-"""Command line: build the report, write the files, print it when asked."""
+"""Command line: build the report, write the files, and post to Slack when asked."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pathlib import Path
 from noisy_monitor_report import __version__, demo
 from noisy_monitor_report.config import ConfigError, Settings
 from noisy_monitor_report.errors import SourceError
-from noisy_monitor_report.models import AlertEvent, Monitor, Window
+from noisy_monitor_report.models import AlertEvent, Monitor, SlackAlert, Window
 from noisy_monitor_report.ranking import RankOptions, build_stats, rank
 from noisy_monitor_report.report import Report, to_json, to_markdown
 
@@ -28,13 +28,14 @@ class Sources:
 
     monitors: Callable[[], list[Monitor]]
     events: Callable[[Window], list[AlertEvent]]
+    slack_alerts: Callable[[Window], list[SlackAlert]] | None = None
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         prog="noisy-monitor-report",
         description="Rank the Datadog monitors that sent the most alerts in a time window.",
-        epilog="Secrets come from env vars: DD_API_KEY, DD_APP_KEY. See README.",
+        epilog="Secrets come from env vars: DD_API_KEY, DD_APP_KEY, SLACK_BOT_TOKEN. See README.",
     )
     p.add_argument("--days", type=float, default=7, help="window length in days (default 7)")
     p.add_argument(
@@ -87,20 +88,28 @@ def _parse_time(value: str) -> datetime:
 def live_sources(settings: Settings, args: argparse.Namespace) -> Sources:
     # Imported here so --demo and --help work without building the API clients
     from noisy_monitor_report.datadog_source import DatadogSource, make_api_client
+    from noisy_monitor_report.slack_client import make_web_client
+    from noisy_monitor_report.slack_source import SlackSource
 
     api_key, app_key = settings.require_datadog()
     client = make_api_client(api_key, app_key, settings.dd_site)
     dd = DatadogSource.from_client(client)
-    return Sources(
+    sources = Sources(
         monitors=lambda: dd.monitors(args.monitor_tags),
         events=lambda w: list(dd.alert_events(w, args.event_query)),
     )
+    if settings.reads_slack:
+        token, channel = settings.require_slack_read()
+        slack = SlackSource(make_web_client(token), channel, settings.slack_alert_bot_id)
+        sources.slack_alerts = lambda w: list(slack.alerts(w))
+    return sources
 
 
 def demo_sources(_settings: Settings, _args: argparse.Namespace) -> Sources:
     return Sources(
         monitors=lambda: list(demo.MONITORS),
         events=demo.events,
+        slack_alerts=demo.slack_alerts,
     )
 
 
@@ -111,7 +120,10 @@ def build_report(
     log.info("read %d monitors", len(monitors))
     events = sources.events(window)
     log.info("read %d alert events", len(events))
-    stats = build_stats(monitors, events, options)
+    slack_alerts = sources.slack_alerts(window) if sources.slack_alerts else []
+    if sources.slack_alerts:
+        log.info("read %d Slack alert messages", len(slack_alerts))
+    stats = build_stats(monitors, events, slack_alerts, options)
     alerting = [s for s in stats if s.notifications > 0]
     return Report(
         window=window,
@@ -121,6 +133,7 @@ def build_report(
         monitors_total=len(monitors),
         monitors_alerting=len(alerting),
         notifications_total=sum(s.notifications for s in alerting),
+        slack_used=sources.slack_alerts is not None,
     )
 
 

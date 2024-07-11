@@ -8,7 +8,7 @@ from noisy_monitor_report.models import MonitorStats, Window
 from noisy_monitor_report.report import Report, to_json, to_markdown
 
 
-def make_report(window: Window, ranked: list[MonitorStats]) -> Report:
+def make_report(window: Window, ranked: list[MonitorStats], slack_used: bool = True) -> Report:
     return Report(
         window=window,
         generated_at=datetime(2024, 5, 13, 9, 30, tzinfo=UTC),
@@ -17,6 +17,7 @@ def make_report(window: Window, ranked: list[MonitorStats]) -> Report:
         monitors_total=10,
         monitors_alerting=3,
         notifications_total=sum(s.notifications for s in ranked) + 4,
+        slack_used=slack_used,
     )
 
 
@@ -29,6 +30,8 @@ def noisy() -> list[MonitorStats]:
         alerts=6,
         recoveries=6,
         flaps=4,
+        slack_messages=6,
+        slack_unanswered=6,
         first_seen=datetime(2024, 5, 7, tzinfo=UTC),
         last_seen=datetime(2024, 5, 8, tzinfo=UTC),
     )
@@ -46,15 +49,20 @@ def test_markdown_table_and_hints(window: Window) -> None:
     assert "- The 2 monitors below sent 64% of them." in md
     assert (
         "| 1 | [CPU \\| web <prod> & co](https://app.datadoghq.eu/monitors/1001) | 10 | 6 | 0 | 0 "
-        "| 0 | 6 | 4 | 2 |"
+        "| 0 | 6 | 4 | 2 | 6/6 |"
     ) in md
     assert "| 2 | [Disk](https://app.datadoghq.eu/monitors/1002) | 1 | 1 |" in md
     assert md.rstrip().endswith("on the same group.")
     assert "   - Flaps a lot." in md
     assert (
-        "| 2 | [Disk](https://app.datadoghq.eu/monitors/1002) | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |"
+        "| 2 | [Disk](https://app.datadoghq.eu/monitors/1002) | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | - |"
         in md
     )
+
+
+def test_markdown_without_slack_has_no_slack_column(window: Window) -> None:
+    md = to_markdown(make_report(window, noisy(), slack_used=False))
+    assert "Slack no reply" not in md
 
 
 def test_markdown_when_nothing_alerted(window: Window) -> None:

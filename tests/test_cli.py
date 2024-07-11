@@ -8,13 +8,13 @@ from typing import Any
 
 import pytest
 from datadog_api_client import ApiClient
-from noisy_monitor_report import cli, datadog_source
+from noisy_monitor_report import cli, datadog_source, slack_client
 from noisy_monitor_report.cli import Sources, live_sources, run
 from noisy_monitor_report.config import ConfigError, Settings
 from noisy_monitor_report.errors import SourceError
 from noisy_monitor_report.models import Window
 
-from .conftest import FakeRest
+from .conftest import FakeRest, FakeSlack
 
 NOW = datetime(2024, 5, 13, 6, 0, tzinfo=UTC)
 END = ["--end", "2024-05-13T00:00:00Z"]
@@ -101,23 +101,36 @@ def test_live_sources_wire_datadog_and_slack(
     window: Window,
 ) -> None:
     client, rest = fake_datadog
+    fake_slack = FakeSlack()
     monkeypatch.setattr(datadog_source, "make_api_client", lambda *_a: client)
+    monkeypatch.setattr(slack_client, "make_web_client", lambda _token: fake_slack)
     env = settings(
         DD_API_KEY="a",
         DD_APP_KEY="b",
+        SLACK_BOT_TOKEN="xoxb-test",  # noqa: S106 - a fake token
+        SLACK_ALERT_CHANNEL="C0ALERTS",
     )
 
     sources = live_sources(env, _args(monitor_tags="team:web"))
 
     assert [m.id for m in sources.monitors()] == [1001, 1002]
     assert len(sources.events(window)) == 2  # page 1 is not full, so no second call
+    assert sources.slack_alerts is not None
+    assert len(sources.slack_alerts(window)) == 3
     assert rest.calls[0]["query"]["monitor_tags"] == "team:web"
 
 
+def test_live_sources_need_slack_settings() -> None:
+    with pytest.raises(ConfigError, match="SLACK_ALERT_CHANNEL needs SLACK_BOT_TOKEN"):
+        live_sources(settings(DD_API_KEY="a", DD_APP_KEY="b", SLACK_ALERT_CHANNEL="C1"), _args())
+
+
 def test_settings_defaults_and_blank_values() -> None:
-    s = settings(DD_API_KEY=" ", DD_SITE="")
+    s = settings(DD_API_KEY=" ", DD_SITE="", SLACK_ALERT_BOT_ID="B1")
     assert s.dd_api_key is None
     assert s.dd_site == "datadoghq.com"
+    assert s.slack_alert_bot_id == "B1"
+    assert not s.reads_slack
     with pytest.raises(ConfigError, match="Set DD_APP_KEY"):
         settings(DD_API_KEY="a").require_datadog()
 

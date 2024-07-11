@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "messages": [
+    {"type": "message", "subtype": "bot_message", "bot_id": "B0DATADOG", "ts": "1715050800.000100", "thread_ts": "1715050800.000100", "reply_count": 2},
+    {"type": "message", "subtype": "bot_message", "bot_id": "B0DATADOG", "ts": "1715051220.000500", "thread_ts": "1715050800.000100", "text": "Recovered"},
+    {"type": "message", "user": "U0PERSON2", "ts": "1715051300.000600", "thread_ts": "1715050800.000100", "text": "looking"}
+  ],
+  "has_more": false,
+  "response_metadata": {"next_cursor": ""}
+}

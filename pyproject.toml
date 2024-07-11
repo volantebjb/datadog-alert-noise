@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12.3"
 dependencies = [
     "datadog-api-client==2.25.0",
+    "slack-sdk==3.27.2",
 ]
 
 [project.scripts]

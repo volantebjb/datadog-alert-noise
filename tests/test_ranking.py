@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from noisy_monitor_report.models import AlertEvent, Monitor, MonitorStats, Transition
+from noisy_monitor_report.models import AlertEvent, Monitor, MonitorStats, SlackAlert, Transition
 from noisy_monitor_report.ranking import RankOptions, build_stats, count_flaps, hints, rank
 
 T0 = datetime(2024, 5, 7, tzinfo=UTC)
@@ -50,7 +50,9 @@ def test_build_stats_counts_per_monitor_and_group() -> None:
         ev(1, 120, RE, "host:c"),
         AlertEvent(1, T0, Transition.OTHER),
     ]
-    (cpu,) = build_stats(monitors, events)
+    slack = [SlackAlert(1, "1", 0), SlackAlert(1, "2", 3)]
+
+    (cpu,) = build_stats(monitors, events, slack)
 
     assert (cpu.alerts, cpu.warnings, cpu.no_data, cpu.renotifies, cpu.recoveries) == (
         2,
@@ -65,6 +67,7 @@ def test_build_stats_counts_per_monitor_and_group() -> None:
     assert cpu.score == 6
     assert cpu.first_seen == T0
     assert cpu.last_seen == T0 + timedelta(minutes=120)
+    assert (cpu.slack_messages, cpu.slack_unanswered) == (2, 1)
     assert cpu.name == "CPU"
     assert cpu.tags == ("team:a",)
 
@@ -84,8 +87,16 @@ def test_unknown_monitor_takes_its_name_from_the_title() -> None:
 
 def test_known_only_drops_monitors_outside_the_list() -> None:
     events = [ev(1, 0, A), ev(2, 0, A)]
-    stats = build_stats([Monitor(1, "Listed")], events, RankOptions(known_only=True))
-    assert [(s.monitor_id, s.alerts) for s in stats] == [(1, 1)]
+    slack = [SlackAlert(1, "1", 0), SlackAlert(2, "2", 0)]
+    stats = build_stats([Monitor(1, "Listed")], events, slack, RankOptions(known_only=True))
+    assert [(s.monitor_id, s.alerts, s.slack_messages) for s in stats] == [(1, 1, 1)]
+
+
+def test_slack_only_monitor_is_kept_but_not_ranked() -> None:
+    stats = build_stats([Monitor(3, "Slack only")], [], [SlackAlert(3, "1", 0)])
+    assert stats[0].slack_messages == 1
+    assert stats[0].unanswered_ratio == 1.0
+    assert rank(stats) == []
 
 
 def test_rank_orders_by_score_then_count_then_groups() -> None:
@@ -125,10 +136,19 @@ def test_hint_rules() -> None:
     assert _hints() == []
 
 
-def test_hint_for_many_groups() -> None:
-    stats = MonitorStats(1, "m", alerts=12)
+def test_hint_for_many_groups_and_no_replies() -> None:
+    stats = MonitorStats(1, "m", alerts=12, slack_messages=4, slack_unanswered=4)
     stats.groups = {f"host:{i}" for i in range(12)}
     out = hints(stats, deleted=False, flap_window=timedelta(minutes=30))
     assert out == [
         "Alerts on 12 groups. Check the group-by; the threshold may fit some groups only.",
+        "No one replied to 4 of 4 Slack alerts. Lower the priority, change who gets it, "
+        "or delete it.",
     ]
+
+
+def test_no_reply_hint_needs_three_messages() -> None:
+    stats = MonitorStats(1, "m", alerts=2, slack_messages=2, slack_unanswered=2)
+    out = hints(stats, deleted=False, flap_window=timedelta(minutes=30))
+    assert not any("Slack" in h for h in out)
+    assert MonitorStats(2, "n").unanswered_ratio is None

@@ -40,6 +40,15 @@ class AlertEvent:
     title: str = ""
 
 
+@dataclass(frozen=True)
+class SlackAlert:
+    """One alert message that Datadog posted in a Slack channel."""
+
+    monitor_id: int
+    ts: str
+    human_replies: int
+
+
 @dataclass
 class MonitorStats:
     monitor_id: int
@@ -55,6 +64,8 @@ class MonitorStats:
     groups: set[str] = field(default_factory=set)
     first_seen: datetime | None = None
     last_seen: datetime | None = None
+    slack_messages: int = 0
+    slack_unanswered: int = 0
     hints: list[str] = field(default_factory=list)
 
     @property
@@ -66,6 +77,12 @@ class MonitorStats:
     def score(self) -> int:
         """Rank key. A flap counts twice: it pages, then it recovers with no action taken."""
         return self.notifications + self.flaps
+
+    @property
+    def unanswered_ratio(self) -> float | None:
+        if self.slack_messages == 0:
+            return None
+        return self.slack_unanswered / self.slack_messages
 
 
 @dataclass(frozen=True)
