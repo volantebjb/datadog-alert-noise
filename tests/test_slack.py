@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from noisy_monitor_report.errors import SourceError
 from noisy_monitor_report.models import SlackAlert, Window
-from noisy_monitor_report.slack_client import make_web_client
+from noisy_monitor_report.slack_client import make_web_client, post_message
 from noisy_monitor_report.slack_source import SlackSource, monitor_id_of
 from slack_sdk.http_retry.builtin_handlers import RateLimitErrorRetryHandler
 
@@ -69,6 +69,22 @@ def test_history_pages_follow_the_cursor(window: Window) -> None:
 def test_slack_errors_become_source_errors(window: Window) -> None:
     with pytest.raises(SourceError, match="not_in_channel"):
         list(SlackSource(FakeSlack(error="not_in_channel"), "C1").alerts(window))
+
+
+def test_post_message_sends_plain_text() -> None:
+    slack = FakeSlack()
+    post_message(slack, "C0REPORT", "hello")
+    assert slack.calls == [
+        (
+            "chat_postMessage",
+            {"channel": "C0REPORT", "text": "hello", "unfurl_links": False, "unfurl_media": False},
+        )
+    ]
+
+
+def test_post_message_error() -> None:
+    with pytest.raises(SourceError, match="channel_not_found"):
+        post_message(FakeSlack(error="channel_not_found"), "C0REPORT", "hello")
 
 
 def test_web_client_retries_on_rate_limit() -> None:

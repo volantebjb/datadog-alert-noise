@@ -5,7 +5,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 from noisy_monitor_report.models import MonitorStats, Window
-from noisy_monitor_report.report import Report, to_json, to_markdown
+from noisy_monitor_report.report import Report, to_json, to_markdown, to_slack_text
 
 
 def make_report(window: Window, ranked: list[MonitorStats], slack_used: bool = True) -> Report:
@@ -94,3 +94,22 @@ def test_json_report(window: Window) -> None:
     assert first["score"] == 10
     assert first["first_seen"] == "2024-05-07T00:00:00+00:00"
     assert data["monitors"][1]["last_seen"] is None
+
+
+def test_slack_text_escapes_and_limits(window: Window) -> None:
+    text = to_slack_text(make_report(window, noisy()), limit=1)
+    lines = text.splitlines()
+
+    assert lines[0] == "*Noisy Datadog monitors, 2024-05-06 to 2024-05-13*"
+    assert lines[1] == "11 notifications from 3 monitors. Top 1:"
+    assert lines[2] == (
+        "1. <https://app.datadoghq.eu/monitors/1001|CPU | web &lt;prod&gt; &amp; co>: "
+        "6 notifications, 4 flaps. _Flaps a lot._"
+    )
+    assert len(lines) == 3
+
+
+def test_slack_text_singular_and_empty(window: Window) -> None:
+    one = to_slack_text(make_report(window, noisy()[1:]))
+    assert "1 notification, 0 flaps." in one
+    assert to_slack_text(make_report(window, [])).endswith("No monitor notified in this window.")

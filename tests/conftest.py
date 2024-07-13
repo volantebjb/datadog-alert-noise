@@ -96,7 +96,7 @@ def fake_datadog() -> tuple[ApiClient, FakeRest]:
 
 
 class FakeSlack:
-    """The two read methods of slack_sdk.WebClient, with canned pages."""
+    """The two read methods and the post method of slack_sdk.WebClient, with canned pages."""
 
     def __init__(
         self,
@@ -123,3 +123,8 @@ class FakeSlack:
         self.calls.append(("conversations_replies", kwargs))
         self._fail_if_asked()
         return self.replies[kwargs["ts"]]
+
+    def chat_postMessage(self, **kwargs: Any) -> dict[str, Any]:  # noqa: N802 - slack_sdk name
+        self.calls.append(("chat_postMessage", kwargs))
+        self._fail_if_asked()
+        return {"ok": True}

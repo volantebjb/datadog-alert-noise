@@ -19,6 +19,7 @@ class Settings:
     slack_token: str | None
     slack_alert_channel: str | None
     slack_alert_bot_id: str | None
+    slack_report_channel: str | None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -35,6 +36,7 @@ class Settings:
             slack_token=get("SLACK_BOT_TOKEN"),
             slack_alert_channel=get("SLACK_ALERT_CHANNEL"),
             slack_alert_bot_id=get("SLACK_ALERT_BOT_ID"),
+            slack_report_channel=get("SLACK_REPORT_CHANNEL"),
         )
 
     def require_datadog(self) -> tuple[str, str]:
@@ -43,6 +45,11 @@ class Settings:
             missing = [name for name, value in names if not value]
             raise ConfigError(f"Set {' and '.join(missing)} (or run with --demo).")
         return self.dd_api_key, self.dd_app_key
+
+    def require_slack_post(self) -> tuple[str, str]:
+        if not self.slack_token or not self.slack_report_channel:
+            raise ConfigError("--post-slack needs SLACK_BOT_TOKEN and SLACK_REPORT_CHANNEL.")
+        return self.slack_token, self.slack_report_channel
 
     @property
     def reads_slack(self) -> bool:

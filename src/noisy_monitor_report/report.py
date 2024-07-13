@@ -38,6 +38,10 @@ def _day(moment: datetime) -> str:
     return moment.strftime("%Y-%m-%d %H:%M UTC")
 
 
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
 def _cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
@@ -129,3 +133,25 @@ def to_json(report: Report) -> str:
         "monitors": [stats_to_dict(s, report) for s in report.ranked],
     }
     return json.dumps(data, indent=2) + "\n"
+
+
+def to_slack_text(report: Report, limit: int = 10) -> str:
+    """Short mrkdwn text for chat.postMessage. The full table stays in the Markdown file."""
+    w = report.window
+    head = (
+        f"*Noisy Datadog monitors, {w.start:%Y-%m-%d} to {w.end:%Y-%m-%d}*\n"
+        f"{report.notifications_total} notifications from {report.monitors_alerting} monitors. "
+    )
+    if not report.ranked:
+        return head + "No monitor notified in this window."
+    shown = report.ranked[:limit]
+    head += f"Top {len(shown)}:"
+    rows = []
+    for i, s in enumerate(shown, start=1):
+        name = s.name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        hint = f" _{s.hints[0]}_" if s.hints else ""
+        rows.append(
+            f"{i}. <{report.monitor_url(s.monitor_id)}|{name}>: "
+            f"{_plural(s.notifications, 'notification')}, {_plural(s.flaps, 'flap')}.{hint}"
+        )
+    return "\n".join([head, *rows])

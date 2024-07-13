@@ -15,7 +15,7 @@ from noisy_monitor_report.config import ConfigError, Settings
 from noisy_monitor_report.errors import SourceError
 from noisy_monitor_report.models import AlertEvent, Monitor, SlackAlert, Window
 from noisy_monitor_report.ranking import RankOptions, build_stats, rank
-from noisy_monitor_report.report import Report, to_json, to_markdown
+from noisy_monitor_report.report import Report, to_json, to_markdown, to_slack_text
 
 log = logging.getLogger("noisy_monitor_report")
 
@@ -29,6 +29,7 @@ class Sources:
     monitors: Callable[[], list[Monitor]]
     events: Callable[[Window], list[AlertEvent]]
     slack_alerts: Callable[[Window], list[SlackAlert]] | None = None
+    post_slack: Callable[[str], None] | None = None
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -66,6 +67,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         help="files to write (default all)",
     )
     p.add_argument("--stdout", action="store_true", help="also print the Markdown report")
+    p.add_argument("--post-slack", action="store_true", help="post a short summary to Slack")
     p.add_argument("--demo", action="store_true", help="use made-up data; needs no keys")
     p.add_argument("-v", "--verbose", action="store_true")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -88,7 +90,7 @@ def _parse_time(value: str) -> datetime:
 def live_sources(settings: Settings, args: argparse.Namespace) -> Sources:
     # Imported here so --demo and --help work without building the API clients
     from noisy_monitor_report.datadog_source import DatadogSource, make_api_client
-    from noisy_monitor_report.slack_client import make_web_client
+    from noisy_monitor_report.slack_client import make_web_client, post_message
     from noisy_monitor_report.slack_source import SlackSource
 
     api_key, app_key = settings.require_datadog()
@@ -102,14 +104,23 @@ def live_sources(settings: Settings, args: argparse.Namespace) -> Sources:
         token, channel = settings.require_slack_read()
         slack = SlackSource(make_web_client(token), channel, settings.slack_alert_bot_id)
         sources.slack_alerts = lambda w: list(slack.alerts(w))
+    if args.post_slack:
+        token, channel = settings.require_slack_post()
+        web = make_web_client(token)
+        sources.post_slack = lambda text: post_message(web, channel, text)
     return sources
 
 
-def demo_sources(_settings: Settings, _args: argparse.Namespace) -> Sources:
+def demo_sources(_settings: Settings, args: argparse.Namespace) -> Sources:
+    def post(text: str) -> None:
+        print("--- Slack message (demo, not sent) ---")
+        print(text)
+
     return Sources(
         monitors=lambda: list(demo.MONITORS),
         events=demo.events,
         slack_alerts=demo.slack_alerts,
+        post_slack=post if args.post_slack else None,
     )
 
 
@@ -189,6 +200,14 @@ def run(
         print(f"wrote {path}")
     if args.stdout:
         print(to_markdown(report))
+    if args.post_slack and sources.post_slack:
+        try:
+            sources.post_slack(to_slack_text(report))
+        except SourceError as e:
+            print(f"error: the files are written, but the Slack post failed: {e}", file=sys.stderr)
+            return 1
+        if not args.demo:
+            print("posted the summary to Slack")
     return 0
 
 
