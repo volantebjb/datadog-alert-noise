@@ -7,7 +7,7 @@ alerts nobody answered, then gives each monitor a hint on what to fix.
 |---|---|
 | 1 | Reads the monitors and their alert events from Datadog |
 | 2 | Reads the Slack alert channel, if `SLACK_ALERT_CHANNEL` is set |
-| 3 | Ranks the monitors. Score and hints: [ranking.py](src/noisy_monitor_report/ranking.py) |
+| 3 | Ranks the monitors. Score and hints: [ranking.py](src/noisy_monitor_report/ranking.py). Noisy settings: [settings.py](src/noisy_monitor_report/settings.py) |
 | 4 | Writes Markdown and JSON to `reports/`. Posts to Slack only with `--post-slack` |
 
 ## Run
@@ -19,6 +19,7 @@ uv pip install --no-deps -e .
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 noisy-monitor-report --demo --stdout   # made-up data, no keys
 noisy-monitor-report                   # last 7 days, top 20
+noisy-monitor-report --check FILE      # noisy settings of one exported monitor, no keys
 noisy-monitor-report --help
 ```
 

@@ -86,12 +86,16 @@ def test_monitors_from_recorded_response(fake_datadog: tuple[ApiClient, FakeRest
             query="avg(last_5m):avg:system.cpu.user{role:web} by {host} > 90",
             tags=("team:web", "env:prod"),
             priority=3,
+            message="CPU is high. @slack-alerts",
+            critical_recovery=80.0,
+            renotify_minutes=30,
         ),
         Monitor(
             id=1002,
             name="Disk used above 85%",
             type="metric alert",
             query="avg(last_15m):avg:system.disk.in_use{*} by {host,device} > 0.85",
+            message="Disk is filling up.",
         ),
     ]
     assert rest.calls[0]["method"] == "GET"

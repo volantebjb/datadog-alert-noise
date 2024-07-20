@@ -1,0 +1,71 @@
+# Noisy monitor example
+
+An error monitor on `orders-api`, made quieter without missing real problems. Real data: 7 days of
+`trace.http.server.request.errors` and `.hits` from a test cluster.
+
+- Before: [examples/noisy-monitor.json](examples/noisy-monitor.json)
+- After: [examples/better-monitor.json](examples/better-monitor.json)
+
+Check any exported monitor, no keys needed:
+
+```sh
+noisy-monitor-report --check docs/examples/noisy-monitor.json
+```
+
+## Changes
+
+| Setting | Before | After | Why |
+|---|---|---|---|
+| Measures | error count | error rate in % | 1 error in 50 requests is not 1 error in 10,000 |
+| Window | `last_1m` | `last_10m` | A short spike won't fire it |
+| Threshold | `> 0` | warning `2`, critical `5` | One error is normal. Warning = look today, critical = act now |
+| Recovery | none | `warning_recovery 1`, `critical_recovery 2` | Stops flapping |
+| Grouping | one monitor per env | one monitor, `by {env}` | No copies to keep in sync |
+| No data | notify | don't notify | The test cluster is often off |
+| Auto-resolve | none | `timeout_h: 1` | Closes alerts left open when the cluster stops |
+| Re-notify | every 10 min | none | Repeats get ignored |
+| Who gets it | Slack for everything | Slack for critical and recovery only | Only alerts that need action reach people |
+| Message | "orders-api has errors!" | env, value, threshold, severity, dashboard, runbook | Enough to start right away |
+| Priority | none | `2` | Shows urgency, can filter on it |
+
+## Replay
+
+Both monitors replayed over the 7 days:
+
+| | Before | After |
+|---|---:|---:|
+| Monitors | 3 | 1 |
+| Alerts to Slack | 17 | 6 |
+| Re-notifies to Slack | 4 | 0 |
+| No-data alerts to Slack | 21 | 0 |
+| **All Slack notifications** | **42** | **6** |
+| Warnings (Datadog only) | 0 | 6 |
+
+| Event | Before | After |
+|---|---|---|
+| 1 error in 54 requests | alert, recovered 1 min later | nothing |
+| 2 to 4 errors a minute for 9 min | 3 alerts, 3 recoveries | warning |
+| 45% of requests fail | alert | critical |
+| Cluster turned off | no-data alert | nothing |
+
+## Datadog docs
+
+| Setting | Doc |
+|---|---|
+| Rate with a formula | [Metric monitor](https://docs.datadoghq.com/monitors/types/metric/) |
+| `as_count()` | [as_count() in monitor evaluations](https://docs.datadoghq.com/monitors/guide/as-count-in-monitor-evaluations/) |
+| Window, thresholds, `by {env}`, no data, `timeout_h` | [Configure monitors](https://docs.datadoghq.com/monitors/configuration/) |
+| Recovery thresholds | [Recovery thresholds](https://docs.datadoghq.com/monitors/guide/recovery-thresholds/) |
+| Re-notify, priority | [Notifications](https://docs.datadoghq.com/monitors/notify/) |
+| `{{#is_alert}}`, `{{env.name}}`, `{{value}}` | [Variables](https://docs.datadoghq.com/monitors/notify/variables/) |
+| All JSON fields | [Monitors API](https://docs.datadoghq.com/api/latest/monitors/), [datadog_monitor](https://registry.terraform.io/providers/DataDog/datadog/latest/docs/resources/monitor) |
+| SLO burn rate | [Burn rate alerts](https://docs.datadoghq.com/service_management/service_level_objectives/burn_rate/) |
+| Low traffic guard | [Composite monitor](https://docs.datadoghq.com/monitors/types/composite/) |
+
+## Limits
+
+- **Low traffic.** 1 error in 10 requests is 10%. Add a "requests > 100" monitor and alert on a
+  composite of both.
+- **Proxy errors.** An Envoy 503 before the app is not in the app metric. Watch the mesh or load
+  balancer error rate too.
+- **SLO burn rate is better.** Same idea, tied to a target such as 99.9% over 7 days.

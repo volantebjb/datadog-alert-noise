@@ -115,6 +115,10 @@ def event_to_alert(event: Any) -> AlertEvent | None:
 
 def monitor_from_api(item: Any) -> Monitor:
     priority = _get(item, "priority")
+    options = _get(item, "options")
+    thresholds = _get(options, "thresholds") if options is not None else None
+    recovery = _get(thresholds, "critical_recovery") if thresholds is not None else None
+    renotify = _get(options, "renotify_interval") if options is not None else None
     return Monitor(
         id=int(_get(item, "id")),
         name=_text(_get(item, "name")),
@@ -122,6 +126,9 @@ def monitor_from_api(item: Any) -> Monitor:
         query=_text(_get(item, "query")),
         tags=tuple(_get(item, "tags") or ()),
         priority=int(priority) if priority is not None else None,
+        message=_text(_get(item, "message")),
+        critical_recovery=float(recovery) if recovery is not None else None,
+        renotify_minutes=int(renotify) if renotify is not None else None,
     )
 
 

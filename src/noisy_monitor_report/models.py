@@ -29,6 +29,9 @@ class Monitor:
     query: str = ""
     tags: tuple[str, ...] = ()
     priority: int | None = None
+    message: str = ""
+    critical_recovery: float | None = None
+    renotify_minutes: int | None = None
 
 
 @dataclass(frozen=True)

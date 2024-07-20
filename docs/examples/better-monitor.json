@@ -1,0 +1,20 @@
+{
+  "name": "orders-api error rate over 10 min ({{env.name}})",
+  "type": "query alert",
+  "query": "sum(last_10m):(sum:trace.http.server.request.errors{service:orders-api} by {env}.as_count() / sum:trace.http.server.request.hits{service:orders-api} by {env}.as_count()) * 100 > 5",
+  "message": "{{#is_alert}}orders-api in {{env.name}}: {{value}}% of requests failed in the last 10 min (critical at 5%). @slack-labs-alerts{{/is_alert}}\n{{#is_warning}}orders-api in {{env.name}}: {{value}}% of requests failed in the last 10 min (warning at 2%). No page: look today.{{/is_warning}}\n{{#is_recovery}}orders-api in {{env.name}}: the error rate is back under the recovery threshold. @slack-labs-alerts{{/is_recovery}}\n\nSeverity: P2. Critical = act now, warning = look today.\nDashboard: https://us5.datadoghq.com/apm/services/orders-api?env={{env.name}}\nRunbook: https://wiki.example.com/runbooks/orders-api-error-rate",
+  "tags": ["service:orders-api", "team:platform"],
+  "priority": 2,
+  "options": {
+    "thresholds": {
+      "critical": 5,
+      "critical_recovery": 2,
+      "warning": 2,
+      "warning_recovery": 1
+    },
+    "notify_no_data": false,
+    "require_full_window": false,
+    "timeout_h": 1,
+    "include_tags": true
+  }
+}

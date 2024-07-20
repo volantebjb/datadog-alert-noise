@@ -15,6 +15,7 @@ from noisy_monitor_report.models import (
     SlackAlert,
     Transition,
 )
+from noisy_monitor_report.settings import settings_hints
 
 # Where each hint starts to apply. Shares are of the notifications of one monitor
 MIN_FLAPS = 3
@@ -82,8 +83,15 @@ def build_stats(
             s.slack_unanswered += 1
 
     for s in stats.values():
-        s.hints = hints(s, deleted=s.monitor_id not in known, flap_window=opts.flap_window)
+        s.hints = _all_hints(s, known.get(s.monitor_id), opts.flap_window)
     return list(stats.values())
+
+
+def _all_hints(s: MonitorStats, monitor: Monitor | None, flap_window: timedelta) -> list[str]:
+    """The hints from the alerts first, then the hints from the monitor's own settings."""
+    if monitor is None:
+        return hints(s, deleted=True, flap_window=flap_window)
+    return hints(s, deleted=False, flap_window=flap_window) + settings_hints(monitor)
 
 
 def rank(stats: Iterable[MonitorStats], options: RankOptions | None = None) -> list[MonitorStats]:

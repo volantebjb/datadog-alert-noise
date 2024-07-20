@@ -7,7 +7,11 @@
     "message": "CPU is high. @slack-alerts",
     "tags": ["team:web", "env:prod"],
     "priority": 3,
-    "options": {"thresholds": {"critical": 90.0}, "notify_no_data": false},
+    "options": {
+      "thresholds": {"critical": 90.0, "critical_recovery": 80.0},
+      "notify_no_data": false,
+      "renotify_interval": 30
+    },
     "overall_state": "OK",
     "created": "2023-07-30T10:00:00.000000+00:00",
     "modified": "2024-04-19T10:00:00.000000+00:00",

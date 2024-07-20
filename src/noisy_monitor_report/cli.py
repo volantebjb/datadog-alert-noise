@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 from collections.abc import Callable, Sequence
@@ -16,6 +17,7 @@ from noisy_monitor_report.errors import SourceError
 from noisy_monitor_report.models import AlertEvent, Monitor, SlackAlert, Window
 from noisy_monitor_report.ranking import RankOptions, build_stats, rank
 from noisy_monitor_report.report import Report, to_json, to_markdown, to_slack_text
+from noisy_monitor_report.settings import settings_hints
 
 log = logging.getLogger("noisy_monitor_report")
 
@@ -69,6 +71,12 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     p.add_argument("--stdout", action="store_true", help="also print the Markdown report")
     p.add_argument("--post-slack", action="store_true", help="post a short summary to Slack")
     p.add_argument("--demo", action="store_true", help="use made-up data; needs no keys")
+    p.add_argument(
+        "--check",
+        type=Path,
+        metavar="FILE",
+        help="print the noisy settings of one monitor JSON file (a Datadog export); needs no keys",
+    )
     p.add_argument("-v", "--verbose", action="store_true")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = p.parse_args(argv)
@@ -174,6 +182,8 @@ def run(
         level=logging.INFO if args.verbose else logging.WARNING,
         format="%(levelname)s %(message)s",
     )
+    if args.check:
+        return check_file(args.check)
     settings = settings or Settings.from_env()
     now = now or datetime.now(UTC)
     end = args.end or now
@@ -208,6 +218,30 @@ def run(
             return 1
         if not args.demo:
             print("posted the summary to Slack")
+    return 0
+
+
+def check_file(path: Path) -> int:
+    """Print the setting hints of one monitor, read from the JSON that Datadog exports."""
+    # Imported here so --demo and --help work without building the API clients
+    from noisy_monitor_report.datadog_source import monitor_from_api
+
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        print(f"error: cannot read {path}: {e}", file=sys.stderr)
+        return 2
+    if not isinstance(data, dict):
+        print(f"error: {path} is not one monitor (a JSON object)", file=sys.stderr)
+        return 2
+    # An export from the monitor page has no id
+    monitor = monitor_from_api({"id": 0, **data})
+    found = settings_hints(monitor)
+    print(monitor.name or str(path))
+    for hint in found:
+        print(f"- {hint}")
+    if not found:
+        print("- No noisy setting found.")
     return 0
 
 

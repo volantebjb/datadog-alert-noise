@@ -1,0 +1,13 @@
+{
+  "name": "orders-api errors (dev)",
+  "type": "query alert",
+  "query": "sum(last_1m):sum:trace.http.server.request.errors{service:orders-api,env:dev}.as_count() > 0",
+  "message": "orders-api has errors! @slack-labs-alerts",
+  "tags": ["service:orders-api", "env:dev"],
+  "options": {
+    "thresholds": {"critical": 0},
+    "notify_no_data": true,
+    "no_data_timeframe": 10,
+    "renotify_interval": 10
+  }
+}
