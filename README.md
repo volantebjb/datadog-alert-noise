@@ -7,7 +7,7 @@ alerts nobody answered, then gives each monitor a hint on what to fix.
 |---|---|
 | 1 | Reads the monitors and their alert events from Datadog |
 | 2 | Reads the Slack alert channel, if `SLACK_ALERT_CHANNEL` is set |
-| 3 | Ranks the monitors. Score and hints: [ranking.py](src/noisy_monitor_report/ranking.py). Noisy settings: [settings.py](src/noisy_monitor_report/settings.py) |
+| 3 | Ranks the monitors. Score and hints: [ranking.py](src/noisy_monitor_report/ranking.py). Noisy settings: [monitor_settings.py](src/noisy_monitor_report/monitor_settings.py) |
 | 4 | Writes Markdown and JSON to `reports/`. Posts to Slack only with `--post-slack` |
 
 ## Run

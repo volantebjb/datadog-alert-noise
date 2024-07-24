@@ -116,9 +116,8 @@ def event_to_alert(event: Any) -> AlertEvent | None:
 def monitor_from_api(item: Any) -> Monitor:
     priority = _get(item, "priority")
     options = _get(item, "options")
-    thresholds = _get(options, "thresholds") if options is not None else None
-    recovery = _get(thresholds, "critical_recovery") if thresholds is not None else None
-    renotify = _get(options, "renotify_interval") if options is not None else None
+    recovery = _get(_get(options, "thresholds"), "critical_recovery")
+    renotify = _get(options, "renotify_interval")
     return Monitor(
         id=int(_get(item, "id")),
         name=_text(_get(item, "name")),

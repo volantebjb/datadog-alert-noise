@@ -15,7 +15,7 @@ from noisy_monitor_report.models import (
     SlackAlert,
     Transition,
 )
-from noisy_monitor_report.settings import settings_hints
+from noisy_monitor_report.monitor_settings import settings_hints
 
 # Where each hint starts to apply. Shares are of the notifications of one monitor
 MIN_FLAPS = 3

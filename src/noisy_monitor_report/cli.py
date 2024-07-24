@@ -15,9 +15,9 @@ from noisy_monitor_report import __version__, demo
 from noisy_monitor_report.config import ConfigError, Settings
 from noisy_monitor_report.errors import SourceError
 from noisy_monitor_report.models import AlertEvent, Monitor, SlackAlert, Window
+from noisy_monitor_report.monitor_settings import settings_hints
 from noisy_monitor_report.ranking import RankOptions, build_stats, rank
 from noisy_monitor_report.report import Report, to_json, to_markdown, to_slack_text
-from noisy_monitor_report.settings import settings_hints
 
 log = logging.getLogger("noisy_monitor_report")
 

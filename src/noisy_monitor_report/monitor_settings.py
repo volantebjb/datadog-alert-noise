@@ -5,7 +5,7 @@ The rules, each one a hint in the report:
 | Rule | Why it is noisy |
 |---|---|
 | Window under 5 min, such as `last_1m` | One short spike fires the alert |
-| Threshold `> 0` or `>= 1` | One error fires the alert. Alert on a rate or an SLO burn rate |
+| Threshold `> 0`, or `>= 1` on a count | One error fires it. Alert on a rate or an SLO burn rate |
 | No `critical_recovery` | The value moves around the threshold and the alert flaps |
 | Re-notify under 60 min | The same open alert pings again and again |
 | No link in the message | The person who gets it must search for the runbook |
@@ -41,7 +41,10 @@ def fires_on_one_event(query: str) -> bool:
     if match is None:
         return False
     value = float(match.group("value"))
-    return (match.group("op") == ">" and value == 0) or (match.group("op") == ">=" and value <= 1)
+    if match.group("op") == ">":
+        return value == 0
+    # `>= 1` is one event only on a count; on a gauge such as disk use it is a normal threshold
+    return value == 1 and ".as_count()" in query
 
 
 def settings_hints(monitor: Monitor) -> list[str]:

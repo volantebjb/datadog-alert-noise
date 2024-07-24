@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 from noisy_monitor_report.cli import run
 from noisy_monitor_report.models import AlertEvent, Monitor, Transition
+from noisy_monitor_report.monitor_settings import fires_on_one_event, settings_hints, window_minutes
 from noisy_monitor_report.ranking import build_stats
-from noisy_monitor_report.settings import fires_on_one_event, settings_hints, window_minutes
 
 EXAMPLES = Path(__file__).parent.parent / "docs" / "examples"
 QUIET = Monitor(
@@ -39,9 +39,11 @@ def test_window_minutes(query: str, minutes: int | None) -> None:
     ("query", "expected"),
     [
         ("sum(last_5m):x > 0", True),
-        ("sum(last_5m):x >= 1", True),
+        ("sum(last_5m):sum:errors{*}.as_count() >= 1", True),
+        ("avg(last_5m):avg:disk.in_use{*} >= 1", False),
+        ("avg(last_15m):avg:disk.in_use{*} >= 0.85", False),
         ("sum(last_5m):x > 0.5", False),
-        ("sum(last_5m):x >= 2", False),
+        ("sum(last_5m):sum:errors{*}.as_count() >= 2", False),
         ("sum(last_5m):x < 0", False),
     ],
 )
