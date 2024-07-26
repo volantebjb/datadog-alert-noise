@@ -48,6 +48,23 @@ Both monitors replayed over the 7 days:
 | 45% of requests fail | alert | critical |
 | Cluster turned off | no-data alert | nothing |
 
+## Live test
+
+Both monitors ran in Datadog on `hello-api`, about 200 requests a minute. Errors came from the
+service's fault switch (`PUT /admin/faults`). Times are minutes from the start.
+
+| Phase | Errors | Before | After |
+|---|---|---|---|
+| First test, 4 min | 1% | alert | OK |
+| Min 0 to 5, hours later | 0% | still in alert | OK |
+| Min 5 to 16 | 1% | still in alert | OK |
+| Min 16 to 23 | 30% | still in alert | warning at 17, critical at 18 |
+| Min 23 to 35 | 0% | still in alert | recovered at 33 |
+
+The old monitor never recovered and re-notified every 10 min for 4 hours. A minute with no errors
+sends no data point, so it never sees a 0. The replay let it recover on a 0, so in real use it is
+noisier than the replay shows.
+
 ## Datadog docs
 
 | Setting | Doc |
