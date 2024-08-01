@@ -4,8 +4,9 @@ import json
 from dataclasses import replace
 from datetime import UTC, datetime
 
+import pytest
 from noisy_monitor_report.models import MonitorStats, Window
-from noisy_monitor_report.report import Report, to_json, to_markdown, to_slack_text
+from noisy_monitor_report.report import Report, to_json, to_markdown, to_slack_text, web_url
 
 
 def make_report(window: Window, ranked: list[MonitorStats], slack_used: bool = True) -> Report:
@@ -29,6 +30,7 @@ def noisy() -> list[MonitorStats]:
         ("team:web",),
         alerts=6,
         recoveries=6,
+        short_alerts=4,
         flaps=4,
         slack_messages=6,
         slack_unanswered=6,
@@ -49,14 +51,15 @@ def test_markdown_table_and_hints(window: Window) -> None:
     assert "- The 2 monitors below sent 64% of them." in md
     assert (
         "| 1 | [CPU \\| web <prod> & co](https://app.datadoghq.eu/monitors/1001) | 10 | 6 | 0 | 0 "
-        "| 0 | 6 | 4 | 2 | 6/6 |"
+        "| 0 | 6 | 4 | 4 | 2 | 6/6 |"
     ) in md
     assert "| 2 | [Disk](https://app.datadoghq.eu/monitors/1002) | 1 | 1 |" in md
-    assert md.rstrip().endswith("on the same group.")
+    assert md.rstrip().endswith("counted per group.")
+    assert "Deleted monitors" not in md
     assert "   - Flaps a lot." in md
     assert (
-        "| 2 | [Disk](https://app.datadoghq.eu/monitors/1002) | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | - |"
-        in md
+        "| 2 | [Disk](https://app.datadoghq.eu/monitors/1002) | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 "
+        "| - |" in md
     )
 
 
@@ -85,6 +88,7 @@ def test_json_report(window: Window) -> None:
     assert data["summary"] == {
         "monitors_total": 10,
         "monitors_alerting": 3,
+        "monitors_deleted": 0,
         "notifications_total": 11,
         "listed": 2,
     }
@@ -94,6 +98,25 @@ def test_json_report(window: Window) -> None:
     assert first["score"] == 10
     assert first["first_seen"] == "2024-05-07T00:00:00+00:00"
     assert data["monitors"][1]["last_seen"] is None
+
+
+def test_deleted_monitors_get_their_own_line(window: Window) -> None:
+    md = to_markdown(replace(make_report(window, noisy()), monitors_deleted=2))
+    assert "- Deleted monitors that still have alerts in the window: 2" in md
+
+
+@pytest.mark.parametrize(
+    ("site", "url"),
+    [
+        ("datadoghq.com", "https://app.datadoghq.com"),
+        ("datadoghq.eu", "https://app.datadoghq.eu"),
+        ("ddog-gov.com", "https://app.ddog-gov.com"),
+        ("us5.datadoghq.com", "https://us5.datadoghq.com"),
+        ("ap1.datadoghq.com", "https://ap1.datadoghq.com"),
+    ],
+)
+def test_web_url_per_site(site: str, url: str) -> None:
+    assert web_url(site) == url
 
 
 def test_slack_text_escapes_and_limits(window: Window) -> None:

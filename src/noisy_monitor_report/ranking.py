@@ -32,7 +32,8 @@ HIGH_VOLUME = 5
 
 @dataclass(frozen=True)
 class RankOptions:
-    # A recovery this soon after an alert, on the same group, counts as a flap
+    # An alert that ends this soon after it opened is short; one that opens again this soon
+    # after a recovery is a flap. Both on the same group.
     flap_window: timedelta = timedelta(minutes=30)
     top: int = 20
     # A monitor with fewer notifications than this is not listed
@@ -60,6 +61,7 @@ def build_stats(
                 name=monitor.name if monitor else (_name_from_title(title) or "(deleted monitor)"),
                 type=monitor.type if monitor else "",
                 tags=monitor.tags if monitor else (),
+                deleted=monitor is None,
             )
         return stats[monitor_id]
 
@@ -72,7 +74,7 @@ def build_stats(
         by_group[(event.monitor_id, event.group)].append(event)
 
     for (monitor_id, _group), group_events in by_group.items():
-        stats[monitor_id].flaps += count_flaps(group_events, opts.flap_window)
+        _count_group(stats[monitor_id], group_events, opts.flap_window)
 
     for alert in slack_alerts:
         if opts.known_only and alert.monitor_id not in known:
@@ -89,15 +91,15 @@ def build_stats(
 
 def _all_hints(s: MonitorStats, monitor: Monitor | None, flap_window: timedelta) -> list[str]:
     """The hints from the alerts first, then the hints from the monitor's own settings."""
-    if monitor is None:
-        return hints(s, deleted=True, flap_window=flap_window)
-    return hints(s, deleted=False, flap_window=flap_window) + settings_hints(monitor)
+    out = hints(s, deleted=s.deleted, flap_window=flap_window)
+    return out + settings_hints(monitor) if monitor is not None else out
 
 
 def rank(stats: Iterable[MonitorStats], options: RankOptions | None = None) -> list[MonitorStats]:
     opts = options or RankOptions()
     listed = [s for s in stats if s.notifications >= opts.min_notifications]
-    listed.sort(key=lambda s: (-s.score, -s.notifications, -len(s.groups), s.monitor_id))
+    # A deleted monitor cannot be tuned, so it goes after every monitor that still exists
+    listed.sort(key=lambda s: (s.deleted, -s.score, -s.notifications, -len(s.groups), s.monitor_id))
     return listed[: opts.top] if opts.top > 0 else listed
 
 
@@ -123,9 +125,15 @@ def _count(s: MonitorStats, event: AlertEvent) -> None:
         s.last_seen = event.timestamp
 
 
-def count_flaps(events: Iterable[AlertEvent], window: timedelta) -> int:
-    """Count recoveries that come within `window` of the alert they close, on one group."""
-    flaps = 0
+def _count_group(s: MonitorStats, events: list[AlertEvent], window: timedelta) -> None:
+    s.short_alerts += count_short_alerts(events, window)
+    s.flaps += count_flaps(events, window)
+    s.lone_warnings += count_lone_warnings(events)
+
+
+def count_short_alerts(events: Iterable[AlertEvent], window: timedelta) -> int:
+    """Count alerts that recovered within `window` of the event that opened them, on one group."""
+    short = 0
     opened_at = None
     for event in sorted(events, key=lambda e: e.timestamp):
         if event.transition in NOISY_TRANSITIONS:
@@ -133,9 +141,49 @@ def count_flaps(events: Iterable[AlertEvent], window: timedelta) -> int:
                 opened_at = event.timestamp
         elif event.transition is Transition.RECOVER and opened_at is not None:
             if event.timestamp - opened_at <= window:
-                flaps += 1
+                short += 1
             opened_at = None
+    return short
+
+
+def count_flaps(events: Iterable[AlertEvent], window: timedelta) -> int:
+    """Count alerts that open again within `window` after a recovery, on one group.
+
+    One short incident (alert, then recovery) is not a flap. Alert, recovery, and alert again
+    soon after is: the value moves around the threshold.
+    """
+    flaps = 0
+    is_open = False
+    recovered_at = None
+    for event in sorted(events, key=lambda e: e.timestamp):
+        if event.transition in NOISY_TRANSITIONS and not is_open:
+            if recovered_at is not None and event.timestamp - recovered_at <= window:
+                flaps += 1
+            is_open = True
+        elif event.transition is Transition.RECOVER and is_open:
+            is_open = False
+            recovered_at = event.timestamp
     return flaps
+
+
+def count_lone_warnings(events: Iterable[AlertEvent]) -> int:
+    """Count warnings that recovered and never became an alert, on one group.
+
+    A warning that turns into an alert is the warning doing its job, so it does not count.
+    """
+    lone = 0
+    state = None
+    for event in sorted(events, key=lambda e: e.timestamp):
+        match event.transition:
+            case Transition.WARN if state is None:
+                state = Transition.WARN
+            case Transition.ALERT | Transition.NO_DATA | Transition.RENOTIFY:
+                state = Transition.ALERT
+            case Transition.RECOVER:
+                if state is Transition.WARN:
+                    lone += 1
+                state = None
+    return lone
 
 
 def hints(s: MonitorStats, *, deleted: bool, flap_window: timedelta) -> list[str]:
@@ -144,20 +192,17 @@ def hints(s: MonitorStats, *, deleted: bool, flap_window: timedelta) -> list[str
     total = s.notifications
     minutes = int(flap_window.total_seconds() // 60)
     if deleted:
-        out.append("The monitor does not exist any more. Nothing to tune.")
-    if total and s.flaps >= MIN_FLAPS and s.flaps / total >= FLAP_SHARE:
-        out.append(
-            f"Flaps: {s.flaps} alerts recovered within {minutes} min. Add a recovery threshold, "
-            "a longer evaluation window or an evaluation delay."
-        )
+        return ["The monitor does not exist any more. Nothing to tune."]
+    out += _flap_hints(s, minutes)
     if total and s.no_data / total >= NO_DATA_SHARE:
         out.append(
             "Mostly no-data alerts. Check that the data arrives, add an evaluation delay, "
             "or turn off the no-data notification."
         )
-    if total and s.warnings / total >= WARNING_SHARE:
+    if total and s.lone_warnings / total >= WARNING_SHARE:
         out.append(
-            "Mostly warnings. The warning threshold is too close to normal: raise or drop it."
+            "Mostly warnings that never became an alert. The warning threshold is too close "
+            "to normal: raise or drop it."
         )
     if total and s.renotifies / total >= RENOTIFY_SHARE:
         out.append(
@@ -180,6 +225,22 @@ def hints(s: MonitorStats, *, deleted: bool, flap_window: timedelta) -> list[str
     elif not out and total:
         out.append("Few alerts and no noise pattern. No change needed now.")
     return out
+
+
+def _flap_hints(s: MonitorStats, minutes: int) -> list[str]:
+    """A flap hint, or else a short-alert hint: a flapping monitor has short alerts too."""
+    total = s.notifications
+    if total and s.flaps >= MIN_FLAPS and s.flaps / total >= FLAP_SHARE:
+        return [
+            f"Flaps: fired again {s.flaps} times within {minutes} min of a recovery. Add a "
+            "recovery threshold or a longer evaluation window."
+        ]
+    if total and s.short_alerts >= MIN_FLAPS and s.short_alerts / total >= FLAP_SHARE:
+        return [
+            f"Short alerts: {s.short_alerts} alerts ended by themselves within {minutes} min. "
+            "If nobody had to act, use a longer window, a higher threshold or an evaluation delay."
+        ]
+    return []
 
 
 def _name_from_title(title: str) -> str:

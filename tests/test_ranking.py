@@ -3,7 +3,15 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from noisy_monitor_report.models import AlertEvent, Monitor, MonitorStats, SlackAlert, Transition
-from noisy_monitor_report.ranking import RankOptions, build_stats, count_flaps, hints, rank
+from noisy_monitor_report.ranking import (
+    RankOptions,
+    build_stats,
+    count_flaps,
+    count_lone_warnings,
+    count_short_alerts,
+    hints,
+    rank,
+)
 
 T0 = datetime(2024, 5, 7, tzinfo=UTC)
 A, W, N, R, RE = (
@@ -19,23 +27,69 @@ def ev(monitor_id: int, minutes: float, transition: Transition, group: str = "")
     return AlertEvent(monitor_id, T0 + timedelta(minutes=minutes), transition, group)
 
 
-def test_count_flaps_counts_fast_recoveries_only() -> None:
+def test_count_short_alerts_counts_fast_recoveries_only() -> None:
     events = [
         ev(1, 0, A),
-        ev(1, 10, R),  # flap
+        ev(1, 10, R),  # short
         ev(1, 60, A),
         ev(1, 61, RE),
-        ev(1, 200, R),  # slow: not a flap
+        ev(1, 200, R),  # slow: not short
         ev(1, 300, W),
         ev(1, 310, A),
-        ev(1, 320, R),  # 20 min after the warning that opened it: flap
+        ev(1, 320, R),  # 20 min after the warning that opened it: short
         ev(1, 400, R),  # recovery with nothing open: ignored
+    ]
+    assert count_short_alerts(events, timedelta(minutes=30)) == 2
+
+
+def test_count_short_alerts_sorts_by_time() -> None:
+    assert count_short_alerts([ev(1, 5, R), ev(1, 0, A)], timedelta(minutes=30)) == 1
+
+
+def test_count_flaps_counts_alerts_that_open_again_soon() -> None:
+    events = [
+        ev(1, 0, A),
+        ev(1, 10, R),
+        ev(1, 25, A),  # 15 min after the recovery: flap
+        ev(1, 26, RE),  # still open: not a new alert
+        ev(1, 60, R),
+        ev(1, 200, W),  # 140 min after the recovery: not a flap
+        ev(1, 210, R),
+        ev(1, 230, N),  # 20 min after the recovery: flap
+        ev(1, 300, R),
+        ev(1, 301, R),  # recovery with nothing open: ignored
     ]
     assert count_flaps(events, timedelta(minutes=30)) == 2
 
 
-def test_count_flaps_sorts_by_time() -> None:
-    assert count_flaps([ev(1, 5, R), ev(1, 0, A)], timedelta(minutes=30)) == 1
+def test_one_short_incident_is_not_a_flap() -> None:
+    events = [ev(1, 0, W), ev(1, 1, A), ev(1, 17, R)]
+    assert count_flaps(events, timedelta(minutes=30)) == 0
+    assert count_short_alerts(events, timedelta(minutes=30)) == 1
+
+
+def test_count_lone_warnings_skips_warnings_that_became_alerts() -> None:
+    events = [
+        ev(1, 0, W),
+        ev(1, 2, R),  # lone warning
+        ev(1, 10, W),
+        ev(1, 11, A),  # the warning did its job
+        ev(1, 20, R),
+        ev(1, 30, A),
+        ev(1, 31, W),  # down from an alert: not lone
+        ev(1, 40, R),
+        ev(1, 50, W),  # still open at the end: not counted
+    ]
+    assert count_lone_warnings(events) == 1
+
+
+def test_deleted_monitor_gets_one_hint_and_ranks_last() -> None:
+    events = [ev(1, 0, A), ev(9, 0, A), ev(9, 5, R), ev(9, 10, A), ev(9, 15, R), ev(9, 20, A)]
+    stats = build_stats([Monitor(1, "Live")], events)
+    ranked = rank(stats)
+    assert [s.monitor_id for s in ranked] == [1, 9]
+    assert ranked[1].deleted
+    assert ranked[1].hints == ["The monitor does not exist any more. Nothing to tune."]
 
 
 def test_build_stats_counts_per_monitor_and_group() -> None:
@@ -61,7 +115,7 @@ def test_build_stats_counts_per_monitor_and_group() -> None:
         1,
         2,
     )
-    assert cpu.flaps == 1
+    assert (cpu.short_alerts, cpu.flaps) == (1, 0)
     assert cpu.groups == {"host:a", "host:b", "host:c"}
     assert cpu.notifications == 5
     assert cpu.score == 6
@@ -111,25 +165,21 @@ def test_rank_orders_by_score_then_count_then_groups() -> None:
     assert [x.monitor_id for x in rank(stats, RankOptions(top=0, min_notifications=6))] == [4]
 
 
-def _hints(
-    alerts: int = 0, warnings: int = 0, no_data: int = 0, renotifies: int = 0, flaps: int = 0
-) -> list[str]:
-    stats = MonitorStats(
-        1,
-        "m",
-        alerts=alerts,
-        warnings=warnings,
-        no_data=no_data,
-        renotifies=renotifies,
-        flaps=flaps,
-    )
+def _hints(**counts: int) -> list[str]:
+    stats = MonitorStats(1, "m")
+    for name, value in counts.items():
+        setattr(stats, name, value)
+    stats.warnings = stats.lone_warnings
     return hints(stats, deleted=False, flap_window=timedelta(minutes=30))
 
 
 def test_hint_rules() -> None:
-    assert "Flaps: 4 alerts recovered within 30 min" in _hints(alerts=6, flaps=4)[0]
+    assert "Flaps: fired again 4 times within 30 min" in _hints(alerts=6, flaps=4)[0]
+    flapping = _hints(alerts=6, short_alerts=4, flaps=4)
+    assert not any(h.startswith("Short alerts") for h in flapping)
+    assert _hints(alerts=6, short_alerts=4)[0].startswith("Short alerts: 4 alerts ended")
     assert _hints(alerts=1, no_data=3)[0].startswith("Mostly no-data")
-    assert _hints(alerts=1, warnings=3)[0].startswith("Mostly warnings")
+    assert _hints(alerts=1, lone_warnings=3)[0].startswith("Mostly warnings that never")
     assert _hints(alerts=2, renotifies=1)[0].startswith("Re-notifies")
     assert _hints(alerts=9)[0].startswith("High alert count")
     assert _hints(alerts=2)[0].startswith("Few alerts")

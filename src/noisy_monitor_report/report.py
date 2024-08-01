@@ -11,6 +11,14 @@ from noisy_monitor_report.models import MonitorStats, Window
 
 SCHEMA_VERSION = 1
 
+# The sites whose web address starts with "app."; the others (us3, us5, ap1, ap2) use the site
+_APP_SITES = frozenset({"datadoghq.com", "datadoghq.eu", "ddog-gov.com"})
+
+
+def web_url(site: str) -> str:
+    """The address of the Datadog web app for a site, such as https://us5.datadoghq.com."""
+    return f"https://app.{site}" if site in _APP_SITES else f"https://{site}"
+
 
 @dataclass(frozen=True)
 class Report:
@@ -22,9 +30,10 @@ class Report:
     monitors_alerting: int
     notifications_total: int
     slack_used: bool
+    monitors_deleted: int = 0
 
     def monitor_url(self, monitor_id: int) -> str:
-        return f"https://app.{self.site}/monitors/{monitor_id}"
+        return f"{web_url(self.site)}/monitors/{monitor_id}"
 
     @property
     def top_share(self) -> float:
@@ -56,6 +65,11 @@ def to_markdown(report: Report) -> str:
         "",
         f"- Monitors: {report.monitors_total}",
         f"- Monitors that notified: {report.monitors_alerting}",
+        *(
+            [f"- Deleted monitors that still have alerts in the window: {report.monitors_deleted}"]
+            if report.monitors_deleted
+            else []
+        ),
         f"- Notifications: {report.notifications_total}",
         f"- The {len(report.ranked)} monitors below sent {report.top_share:.0%} of them.",
         "",
@@ -67,9 +81,9 @@ def to_markdown(report: Report) -> str:
     slack_head = " Slack no reply |" if report.slack_used else ""
     slack_rule = "---:|" if report.slack_used else ""
     lines += [
-        f"| # | Monitor | Score | Alert | Warn | No data | Re-notify | Recover | Flaps | Groups |"
-        f"{slack_head}",
-        f"|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|{slack_rule}",
+        f"| # | Monitor | Score | Alert | Warn | No data | Re-notify | Recover | Short | Flaps "
+        f"| Groups |{slack_head}",
+        f"|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|{slack_rule}",
     ]
     for i, s in enumerate(report.ranked, start=1):
         name = f"[{_cell(s.name)}]({report.monitor_url(s.monitor_id)})"
@@ -78,7 +92,8 @@ def to_markdown(report: Report) -> str:
             slack = f" {s.slack_unanswered}/{s.slack_messages} |" if s.slack_messages else " - |"
         lines.append(
             f"| {i} | {name} | {s.score} | {s.alerts} | {s.warnings} | {s.no_data} | "
-            f"{s.renotifies} | {s.recoveries} | {s.flaps} | {len(s.groups)} |{slack}"
+            f"{s.renotifies} | {s.recoveries} | {s.short_alerts} | {s.flaps} | {len(s.groups)} |"
+            f"{slack}"
         )
 
     lines += ["", "## What to look at", ""]
@@ -88,8 +103,9 @@ def to_markdown(report: Report) -> str:
             lines.append(f"   - {hint}")
     lines += [
         "",
-        "Score = alert + warn + no data + re-notify + flaps. A flap is an alert that recovered "
-        "soon after it fired, on the same group.",
+        "Score = alert + warn + no data + re-notify + short. A short alert ended by itself soon "
+        "after it opened. A flap is an alert that opened again soon after it recovered. Both are "
+        "counted per group.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -108,7 +124,10 @@ def stats_to_dict(s: MonitorStats, report: Report) -> dict[str, Any]:
         "no_data": s.no_data,
         "renotifies": s.renotifies,
         "recoveries": s.recoveries,
+        "short_alerts": s.short_alerts,
         "flaps": s.flaps,
+        "lone_warnings": s.lone_warnings,
+        "deleted": s.deleted,
         "groups": sorted(s.groups),
         "first_seen": s.first_seen.isoformat() if s.first_seen else None,
         "last_seen": s.last_seen.isoformat() if s.last_seen else None,
@@ -127,6 +146,7 @@ def to_json(report: Report) -> str:
         "summary": {
             "monitors_total": report.monitors_total,
             "monitors_alerting": report.monitors_alerting,
+            "monitors_deleted": report.monitors_deleted,
             "notifications_total": report.notifications_total,
             "listed": len(report.ranked),
         },

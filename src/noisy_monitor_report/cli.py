@@ -144,15 +144,17 @@ def build_report(
         log.info("read %d Slack alert messages", len(slack_alerts))
     stats = build_stats(monitors, events, slack_alerts, options)
     alerting = [s for s in stats if s.notifications > 0]
+    deleted = [s for s in alerting if s.deleted]
     return Report(
         window=window,
         generated_at=now,
         site=site,
         ranked=rank(stats, options),
         monitors_total=len(monitors),
-        monitors_alerting=len(alerting),
+        monitors_alerting=len(alerting) - len(deleted),
         notifications_total=sum(s.notifications for s in alerting),
         slack_used=sources.slack_alerts is not None,
+        monitors_deleted=len(deleted),
     )
 
 

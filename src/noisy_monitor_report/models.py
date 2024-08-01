@@ -63,7 +63,14 @@ class MonitorStats:
     no_data: int = 0
     recoveries: int = 0
     renotifies: int = 0
+    # Alerts that ended by themselves soon after they opened
+    short_alerts: int = 0
+    # Alerts that opened again soon after a recovery
     flaps: int = 0
+    # Warnings that recovered and never became an alert
+    lone_warnings: int = 0
+    # The monitor is in the alert events but not in the monitor list any more
+    deleted: bool = False
     groups: set[str] = field(default_factory=set)
     first_seen: datetime | None = None
     last_seen: datetime | None = None
@@ -78,8 +85,8 @@ class MonitorStats:
 
     @property
     def score(self) -> int:
-        """Rank key. A flap counts twice: it pages, then it recovers with no action taken."""
-        return self.notifications + self.flaps
+        """Rank key. A short alert counts twice: it pages, then it ends with no action taken."""
+        return self.notifications + self.short_alerts
 
     @property
     def unanswered_ratio(self) -> float | None:
