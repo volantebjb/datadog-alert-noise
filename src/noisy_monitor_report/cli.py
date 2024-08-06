@@ -53,7 +53,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "--flap-minutes",
         type=float,
         default=30,
-        help="a recovery this soon after its alert is a flap (default 30)",
+        help="short alert and flap window in minutes (default 30)",
     )
     p.add_argument("--monitor-tags", help="only monitors with these tags, for example team:web")
     p.add_argument(
