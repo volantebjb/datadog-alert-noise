@@ -65,6 +65,22 @@ The old monitor never recovered and re-notified every 10 min for 4 hours. A minu
 sends no data point, so it never sees a 0. The replay let it recover on a 0, so in real use it is
 noisier than the replay shows.
 
+### With Slack
+
+Both monitors got `@slack-labs-alerts`. The new one sends only critical and recovery to Slack.
+
+| Phase | Errors | Before | After |
+|---|---|---|---|
+| Min 0 to 5 | 0% | no data | OK |
+| Min 5 to 15 | 1% | alert at 5, re-notify at 15 | OK |
+| Min 15 to 22 | 30% | still in alert | warning at 16, critical at 17 |
+| Min 22 to 34 | 0% | no data, no recovery | warning at 32, recovered at 33 |
+
+| | Before | After |
+|---|---:|---:|
+| Datadog notifications | 2 | 4 |
+| Sent to Slack | 2, both noise | 2, the real problem and its end |
+
 ## Datadog docs
 
 | Setting | Doc |
