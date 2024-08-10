@@ -81,6 +81,8 @@ Both monitors got `@slack-labs-alerts`. The new one sends only critical and reco
 | Datadog notifications | 2 | 4 |
 | Sent to Slack | 2, both noise | 2, the real problem and its end |
 
+The old monitor was deleted after this run.
+
 ## Datadog docs
 
 | Setting | Doc |
