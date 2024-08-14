@@ -13,14 +13,11 @@ alerts nobody answered, then gives each monitor a hint on what to fix.
 ## Run
 
 ```sh
-uv venv --python 3.12.3
-uv pip sync requirements-dev.txt
-uv pip install --no-deps -e .
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-noisy-monitor-report --demo --stdout   # made-up data, no keys
-noisy-monitor-report                   # last 7 days, top 20
-noisy-monitor-report --check FILE      # noisy settings of one exported monitor, no keys
-noisy-monitor-report --help
+uv sync
+uv run noisy-monitor-report --demo --stdout   # made-up data, no keys
+uv run noisy-monitor-report                   # last 7 days, top 20
+uv run noisy-monitor-report --check FILE      # noisy settings of one exported monitor, no keys
+uv run noisy-monitor-report --help
 ```
 
 Exit codes: `0` done, `1` a Datadog or Slack call failed, `2` a wrong setting or option.
@@ -41,8 +38,8 @@ Keys and tokens come from environment variables only:
 
 ```sh
 bash scripts/lefthook.sh install
-ruff check
-ruff format --check
-mypy
-pytest
+uv run ruff check
+uv run ruff format --check
+uv run mypy
+uv run pytest
 ```

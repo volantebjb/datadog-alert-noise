@@ -4,28 +4,28 @@
 # Usage: scripts/gitleaks.sh <gitleaks arguments>
 set -euo pipefail
 
-VERSION=8.18.3
+VERSION=8.18.4
 base="https://github.com/gitleaks/gitleaks/releases/download/v$VERSION"
 
 case "$(uname -s)-$(uname -m)" in
   MINGW*-x86_64 | MSYS*-x86_64 | CYGWIN*-x86_64)
     file="gitleaks_${VERSION}_windows_x64.zip"
-    sum=b7d7b0d5df1f7629361b63a4b9e8d112ca0f5bad0968be9ddf32c55186add254
+    sum=9ba442ca7dda19885a2e569f43a127289feeb2b5fb0dfa251dafd277f4a0ba91
     exe=gitleaks.exe
     ;;
   Linux-x86_64)
     file="gitleaks_${VERSION}_linux_x64.tar.gz"
-    sum=1a1d875769ff0fedd6fb3a21eb5f9b933ff7a6b68b56e5d564236e31189391ad
+    sum=ba6dbb656933921c775ee5a2d1c13a91046e7952e9d919f9bac4cec61d628e7d
     exe=gitleaks
     ;;
   Darwin-arm64)
     file="gitleaks_${VERSION}_darwin_arm64.tar.gz"
-    sum=9f0a6d9547f5a0d4e05769b99cd49c39efc63341ed4eb61c9af589799ed65dfb
+    sum=a480d8593acd8215b22402cf0f3f88b01dcd3610c63b5391db640f7767e62104
     exe=gitleaks
     ;;
   Darwin-x86_64)
     file="gitleaks_${VERSION}_darwin_x64.tar.gz"
-    sum=8a3b771800d9c3c704cb66a97539e28d1b31ec6d5aa8841e236c67dea088ff3c
+    sum=1a69e5666b13cd374889cbcb1939ed1573b63b551251283d5d2329a53cf58e2f
     exe=gitleaks
     ;;
   *)

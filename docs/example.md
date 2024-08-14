@@ -9,7 +9,7 @@ An error monitor on `orders-api`, made quieter without missing real problems. Re
 Check any exported monitor, no keys needed:
 
 ```sh
-noisy-monitor-report --check docs/examples/noisy-monitor.json
+uv run noisy-monitor-report --check docs/examples/noisy-monitor.json
 ```
 
 ## Changes

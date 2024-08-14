@@ -4,27 +4,27 @@
 # Usage: scripts/lefthook.sh <lefthook arguments>
 set -euo pipefail
 
-VERSION=1.6.14
+VERSION=1.6.18
 base="https://github.com/evilmartians/lefthook/releases/download/v$VERSION"
 exe=lefthook
 
 case "$(uname -s)-$(uname -m)" in
   MINGW*-x86_64 | MSYS*-x86_64 | CYGWIN*-x86_64)
-    file="lefthook_1.6.14_Windows_x86_64.exe"
-    sum=90568312407402049dfa98e49aed2efa37e16219541206b8cd5c69d6c07906da
+    file="lefthook_1.6.18_Windows_x86_64.exe"
+    sum=cb5f29f1856ba80ea37c2b005a5de76b688ab4bd64e27b8acb3aeb1e0746b968
     exe=lefthook.exe
     ;;
   Linux-x86_64)
-    file="lefthook_1.6.14_Linux_x86_64"
-    sum=ab75f2ffe07becdac6f9cf640eb9c5191c96e9625cbb0b00f41c88f80b2bd054
+    file="lefthook_1.6.18_Linux_x86_64"
+    sum=c575a3794228c9fe4c6bda589c87ae870ad087cb82fcaf3b5d5edf4a312757d1
     ;;
   Darwin-arm64)
-    file="lefthook_1.6.14_MacOS_arm64"
-    sum=d35c51263606ee1ec6da4157b1f0b67ae10d8b2caa8770e78efcc121a5ae9af4
+    file="lefthook_1.6.18_MacOS_arm64"
+    sum=d193c72220944823bb8a3ef4e4bb951b17624f558c03f74e8afce989a6ee22b7
     ;;
   Darwin-x86_64)
-    file="lefthook_1.6.14_MacOS_x86_64"
-    sum=583d3f6e76aadd08975ed3b69db54f3f7e49e9885c9828f07ccbd1370f6b68c8
+    file="lefthook_1.6.18_MacOS_x86_64"
+    sum=0ef64e880a466eef07204b45e322a42833ff020fd526344ec28e4c6f02fab423
     ;;
   *)
     echo "lefthook.sh: no pinned lefthook $VERSION build for $(uname -s) $(uname -m)" >&2
